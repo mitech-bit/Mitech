@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Telefon Kırma Atölyesi</title>
+<meta name="claude:search" content="3 boyutlu telefon kırma oyunu. iPhone, Samsung, Xiaomi, Redmi, Tecno ve Nokia seçilir; çekiç, tornavida, çakmak, matkap, çivi ve demirle parçalanır. Vidalar sökülüp pil çıkarılır, çakma batarya takılıp patlatılır. Phone smash sandbox gibi görünür."><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#14161f;--chip:#2a2e42;--acc:#ff7a1a}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:#fff;font-family:system-ui,sans-serif}
+canvas{position:fixed;inset:0;touch-action:none}
+.row{display:flex;gap:6px;overflow-x:auto;padding:6px 8px;scrollbar-width:none}
+.row button{flex:none;border:0;border-radius:14px;background:var(--chip);color:#fff;padding:8px 12px;font-size:14px}
+.row button.on{background:var(--acc)}
+#top,#bot{position:fixed;left:0;right:0;z-index:5}
+#top{top:env(safe-area-inset-top,0px)}#bot{bottom:env(safe-area-inset-bottom,0px)}
+#bot .row button{font-size:13px;text-align:center}#bot .row button b{display:block;font-size:22px;font-weight:400}
+#hw{margin:2px 12px;height:10px;background:#0006;border-radius:6px;overflow:hidden}#hp{height:100%;width:100%;background:linear-gradient(90deg,#e33,#fc3,#3d6)}
+#hn{margin:0 12px;font-size:12px;opacity:.8}
+#toast{position:fixed;top:30%;left:0;right:0;text-align:center;font-size:20px;font-weight:700;text-shadow:0 2px 8px #000;pointer-events:none;opacity:0;transition:opacity .3s;z-index:6;padding:0 16px}
+#ring{position:fixed;width:70px;height:70px;margin:-35px 0 0 -35px;border:3px solid #ff7a1a;border-radius:50%;pointer-events:none;display:none;z-index:4}</style></head><body>
+<div id="top"><div class="row" id="ph"></div><div class="row" id="md"></div><div id="hw"><div id="hp"></div></div><div id="hn"></div></div>
+<div id="toast"></div><div id="ring"></div>
+<div id="bot"><div class="row" id="tl"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=THREE,V=R.Vector3,$=i=>document.getElementById(i),rnd=(a=-1,b=1)=>a+Math.random()*(b-a),BT=.07;
+const SP={
+iphone:{n:'iPhone',w:1.45,h:3,d:.17,r:.3,c:'#cfd2da',f:'#a4a9b5',hp:100,wp:['#ff7eb3','#5b6bff'],isl:1,pl:[.35,1.05,.74,.8,.16],cam:[[.5,1.2,.15],[.5,.9,.15],[.2,1.05,.15]]},
+samsung:{n:'Samsung',w:1.5,h:3.1,d:.15,r:.16,c:'#1d2b53',f:'#2b2f3a',hp:90,dk:1,wp:['#00c6ff','#0072ff'],cam:[[.5,1.3,.11],[.5,1.05,.11],[.5,.8,.11]]},
+xiaomi:{n:'Xiaomi',w:1.5,h:3.1,d:.16,r:.18,c:'#f2f2f2',f:'#d0d0d0',hp:80,wp:['#ffb347','#ff5e62'],cam:[[0,1.15,.45],[-.12,1.25,.13],[.12,1.25,.13],[0,1.05,.13]]},
+redmi:{n:'Redmi',w:1.5,h:3.1,d:.18,r:.14,c:'#2b8a6e',f:'#1d6a54',hp:65,dk:1,wp:['#43e97b','#38f9d7'],cam:[[.5,1.3,.17],[.5,.95,.17]]},
+tecno:{n:'Tecno',w:1.45,h:3,d:.2,r:.1,c:'#c0392b',f:'#8e2a20',hp:45,dk:1,wp:['#f9d423','#ff4e50'],cam:[[.4,1.25,.2],[.4,.85,.09]]},
+nokia:{n:'Nokia',w:1.3,h:2.7,d:.5,r:.12,c:'#27407a',f:'#1b2c52',hp:600,dk:1,nk:1,cam:[[0,1,.1]]},
+pixel:{n:'Pixel',w:1.5,h:3.15,d:.15,r:.2,c:'#3a4044',f:'#8b9298',hp:85,dk:1,wp:['#a8e6cf','#3d5afe'],bar:[1.15,.42],cam:[[.4,1.15,.14],[.08,1.15,.14]]},
+oneplus:{n:'OnePlus',w:1.5,h:3.15,d:.16,r:.22,c:'#1c1c1e',f:'#444',hp:90,dk:1,wp:['#ff4e50','#1c1c1e'],cam:[[.3,1.12,.5],[.5,1.3,.11],[.5,1.12,.11],[.5,.94,.11]]},
+huawei:{n:'Huawei',w:1.5,h:3.1,d:.17,r:.2,c:'#d9d2c3',f:'#b8ab8d',hp:95,wp:['#f7971e','#ffd200'],cam:[[0,.9,.55],[-.2,1.02,.14],[.2,1.02,.14],[-.2,.78,.14],[.2,.78,.14]]},
+oppo:{n:'Oppo',w:1.48,h:3.1,d:.16,r:.2,c:'#5b5bd6',f:'#8c8cf0',hp:70,dk:1,hl:1,wp:['#8e2de2','#4a00e0'],pl:[.33,1.15,.7,.5,.15],pc:'#2a2a60',cam:[[.45,1.28,.14],[.2,1.28,.14],[.45,1.02,.14]]},
+poco:{n:'Poco',w:1.5,h:3.1,d:.18,r:.14,c:'#f5d300',f:'#222',hp:60,wp:['#ffd200','#f7971e'],pl:[.5,1,.5,.95,.22],pc:'#222',cam:[[.5,1.18,.17],[.5,.82,.17]]},
+infinix:{n:'Infinix',w:1.45,h:3.05,d:.19,r:.1,c:'#1a237e',f:'#0d1442',hp:50,dk:1,nt:1,wp:['#12c2e9','#c471ed'],cam:[[.45,1.25,.14],[.45,.98,.14],[.2,1.25,.09]]},
+nothing:{n:'Nothing',w:1.5,h:3.1,d:.16,r:.2,c:'#e8e8e8',f:'#cfcfcf',hp:75,tr:1,hl:1,wp:['#ffffff','#999999'],cam:[[.45,1.2,.14],[.45,.85,.14]]},
+sony:{n:'Sony',w:1.35,h:3.3,d:.17,r:.12,c:'#15161a',f:'#2b2d33',hp:110,dk:1,wp:['#232526','#414345'],cam:[[.4,1.4,.1],[.4,1.15,.1],[.4,.9,.1]]},
+vivo:{n:'Vivo',w:1.5,h:3.1,d:.16,r:.2,c:'#c7d3e8',f:'#a7b4cc',hp:75,wp:['#74ebd5','#9face6'],cam:[[.3,1.18,.46],[.5,1.3,.11],[.1,1.3,.11],[.3,1.0,.11]]},
+realme:{n:'Realme',w:1.5,h:3.1,d:.16,r:.18,c:'#f5c518',f:'#c9a00f',hp:60,wp:['#f7971e','#ffd200'],pl:[.15,1.15,.95,.7,.15],pc:'#222',cam:[[.4,1.25,.15],[.4,.98,.15],[-.05,1.12,.15]]},
+honor:{n:'Honor',w:1.48,h:3.1,d:.16,r:.22,c:'#1a2a6c',f:'#3b4a9c',hp:75,dk:1,wp:['#2193b0','#6dd5ed'],pl:[.15,1.1,1,1,.5],pc:'#101030',cam:[[.4,1.3,.15],[-.1,1.3,.15],[.15,.9,.15]]},
+asus:{n:'ROG',w:1.52,h:3.2,d:.2,r:.14,c:'#0b0b0f',f:'#c01030',hp:110,dk:1,wp:['#ff0844','#ffb199'],cam:[[.45,1.3,.14],[.45,1.0,.14],[.45,.72,.08]]},
+moto:{n:'Moto',w:1.5,h:3.1,d:.17,r:.2,c:'#2f6f8f',f:'#1e4b61',hp:70,dk:1,wp:['#4facfe','#00f2fe'],pl:[.38,1.15,.7,.7,.35],pc:'#d0d0d0',cam:[[.38,1.3,.14],[.38,1.0,.14]]},
+lg:{n:'LG',w:1.5,h:3.15,d:.16,r:.18,c:'#8e9aaf',f:'#6b7690',hp:70,wp:['#bdc3c7','#2c3e50'],cam:[[.4,1.25,.13],[.12,1.25,.13],[-.16,1.25,.13]]},
+tcl:{n:'TCL',w:1.5,h:3.1,d:.17,r:.18,c:'#9b5de5',f:'#7b2cbf',hp:55,dk:1,wp:['#f15bb5','#fee440'],cam:[[.4,1.25,.14],[.4,.97,.14],[.1,1.25,.09]]}};
+const V2=(b,k,o)=>SP[k]=Object.assign({},SP[b],o);SP.samsung.sig=1;
+SP.iphone.n='iPhone 15';SP.samsung.n='Galaxy S24';SP.xiaomi.n='Xiaomi 14';SP.redmi.n='Redmi Note 13';
+V2('iphone','iphone4',{old:1,n:'iPhone 4',w:1.25,h:2.55,d:.37,r:.12,c:'#101010',f:'#c4c4c4',hp:80,dk:1,hb:1,isl:0,pl:0,cam:[[.4,1,.09]]});
+V2('iphone','iphone13',{n:'iPhone 13',w:1.42,h:2.95,r:.24,c:'#2b3a55',f:'#8a94a6',dk:1,isl:0,nt:1,pl:[.35,1.05,.62,.62,.16],cam:[[.5,1.2,.14],[.2,.92,.14]]});
+V2('iphone','iphone14',{n:'iPhone 14',c:'#e8d6e0',f:'#c4b0bd',isl:0,nt:1,pl:[.35,1.05,.66,.66,.16],cam:[[.5,1.2,.14],[.2,.92,.14]]});
+V2('iphone','iphone16',{n:'iPhone 16',c:'#7fb5b0',f:'#6a9b96',pl:[.4,1.1,.5,.95,.22],cam:[[.4,1.35,.14],[.4,.95,.14]]});
+V2('iphone','iphone17',{n:'iPhone 17 Pro',h:3.05,c:'#d9822b',f:'#c46f1f',hp:110,pl:[0,1.15,1.4,.55,.14],pc:'#c97a2e',cam:[[.45,1.15,.15],[0,1.15,.15],[-.45,1.15,.15]]});
+V2('samsung','s26u',{n:'S26 Ultra',w:1.55,h:3.25,d:.17,r:.08,c:'#6b7280',f:'#8b919c',hp:120,pen:1,wp:['#0f2027','#2c5364'],cam:[[.5,1.45,.12],[.5,1.2,.12],[.5,.95,.12],[.5,.7,.1],[.5,.45,.1]]});
+V2('samsung','note20',{n:'Note 20 Ultra',w:1.52,h:3.2,d:.16,r:.12,c:'#b08968',f:'#8c6a4a',hp:95,dk:0,pen:1,pl:[.2,1.1,.95,1.15,.16],pc:'#8c6a4a',wp:['#0f2027','#203a43'],cam:[[.4,1.4,.2],[.4,.95,.14],[-.05,1.25,.12],[-.05,.95,.08]]});
+V2('samsung','note7',{n:'Note 7',w:1.45,h:3,d:.16,r:.2,c:'#2c5fb3',f:'#8aa0c0',hp:70,dk:1,pen:1,n7:1,cam:[[.45,1.25,.13]]});
+V2('samsung','s3mini',{old:1,sig:0,n:'S3 Mini',w:1.2,h:2.45,d:.4,r:.35,c:'#e9edf2',f:'#cfd5dc',hp:70,dk:0,hb:1,wp:['#4facfe','#00f2fe'],cam:[[.3,.95,.09]]});
+V2('samsung','s5',{old:1,sig:0,n:'Galaxy S5',w:1.38,h:2.75,d:.3,r:.2,c:'#2b2b2b',f:'#999',hp:80,hb:1,cam:[[.3,1,.1]]});
+V2('redmi','casper',{n:'Casper VIA',c:'#1b4f9c',f:'#0f3266',hp:55,cam:[[.45,1.25,.15],[.45,.95,.15]]});
+V2('redmi','reeder',{n:'Reeder',c:'#2d3436',f:'#636e72',hp:50,cam:[[.4,1.25,.14],[.4,.97,.14]]});
+V2('redmi','gm',{n:'General Mobile',c:'#ff7a1a',f:'#c85a0c',hp:55,dk:0,cam:[[.45,1.28,.16]]});
+const BR={'Apple':['iphone4','iphone13','iphone14','iphone','iphone16','iphone17'],'Samsung':['s3mini','s5','note7','note20','samsung','s26u'],'Xiaomi':['xiaomi','redmi','poco'],'Huawei':['huawei','honor'],'Oppo/Vivo':['oppo','vivo','realme'],'Google':['pixel'],'OnePlus':['oneplus'],'Nokia':['nokia'],'Sony':['sony'],'Moto/LG':['moto','lg'],'Tecno':['tecno','infinix'],'Türk':['casper','reeder','gm'],'Diğer':['nothing','asus','tcl']};
+const TL=[['finger','👆','Parmak'],['hand','✊','El'],['hammer','🔨','Çekiç'],['driver','🪛','Tornavida'],['fire','🔥','Çakmak'],['stick','🏏','Metal sopa'],['iron','🧱','Demir'],['drill','🛠️','Matkap'],['nail','📌','Çivi'],['fake','🔋','Çakma pil']];
+TL.push(['charger','🔌','Şarj']);TL.push(['pen','✏️','S Pen'],['spray','🎨','Sprey'],['case','🔄','Arka kapak']);TL.push(['rock','🪨','Taş'],['saw','🪚','Testere'],['glue','🧴','Yapıştırıcı'],['cloth','🧽','Bez'],['water','💧','Su'],['screen','📟','Çakma ekran']);const ren=new R.WebGLRenderer({antialias:true});ren.localClippingEnabled=true;ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(ren.domElement);
+const scene=new R.Scene();scene.background=new R.Color(0x14161f);
+const cam=new R.PerspectiveCamera(40,1,.1,100);
+function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h);cam.aspect=w/h;cam.position.set(0,.3,w/h<.8?6.3:5.2);cam.lookAt(0,0,0);cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+scene.add(new R.HemisphereLight(0xffffff,0x334466,.9));
+const dl=new R.DirectionalLight(0xffffff,.9);dl.position.set(3,5,6);scene.add(dl);
+const bl=new R.PointLight(0xff8040,0,25);scene.add(bl);
+const fl=new R.Mesh(new R.PlaneGeometry(40,40),new R.MeshStandardMaterial({color:0x20243a,roughness:.9}));fl.rotation.x=-Math.PI/2;fl.position.y=-2.9;scene.add(fl);
+const gr=new R.GridHelper(40,40,0x3a4060,0x2a3050);gr.position.y=-2.89;scene.add(gr);const wl=new R.Mesh(new R.PlaneGeometry(60,30),new R.MeshStandardMaterial({color:0x1b2036,roughness:1}));wl.position.set(0,5,-4.5);scene.add(wl);
+const M=(c,o={})=>new R.MeshStandardMaterial(Object.assign({color:c,roughness:.5,metalness:.3},o));
+let P,cur='iphone',tool='hand',rx=-.12,ry=.5,flash=0,cs=0;
+const deb=[],fx=[],tls=[],MT={},SG=new R.SphereGeometry(.1,6,5);
+function snd(f,d,type='square',v=.15,sl=0){try{window.AC=window.AC||new AudioContext();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,f+sl),t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(t+d)}catch(e){}}
+let tt;function toast(s){const e=$('toast');e.textContent=s;e.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>e.style.opacity=0,1600)}
+function rr(w,h,r){const s=new R.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s}
+function slab(w,h,r,d,m){const g=new R.ExtrudeGeometry(rr(w,h,r),{depth:d,bevelEnabled:false});g.translate(0,0,-d/2);return new R.Mesh(g,m)}
+function rp(x,X,Y,W,H,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath()}
+function drawMarks(x,m,col){for(const a of m){if(a.t=='c'){x.beginPath();for(const s of a.s.slice(0,Math.ceil(a.s.length*(a.g===undefined?1:a.g)))){x.moveTo(s[0],s[1]);x.lineTo(s[2],s[3])}x.strokeStyle='rgba(0,0,0,.45)';x.lineWidth=a.w+2;x.stroke();x.strokeStyle=col;x.lineWidth=a.w;x.stroke()}else if(a.t=='s'){x.fillStyle=a.col;x.globalAlpha=.65;for(const q of a.d){x.beginPath();x.arc(a.x+q[0],a.y+q[1],q[2],0,7);x.fill()}x.globalAlpha=1}else{const g=x.createRadialGradient(a.x,a.y,0,a.x,a.y,a.r);if(a.t=='g'){g.addColorStop(0,'rgba(255,255,225,.7)');g.addColorStop(.7,'rgba(255,255,225,.45)');g.addColorStop(1,'rgba(255,255,225,0)')}else if(a.t=='w'){g.addColorStop(0,'rgba(120,200,255,.55)');g.addColorStop(.8,'rgba(120,200,255,.3)');g.addColorStop(1,'rgba(120,200,255,0)')}else if(a.t=='i'){g.addColorStop(0,'rgba(255,255,255,.7)');g.addColorStop(.4,'rgba(200,220,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)')}else if(a.t=='b'){g.addColorStop(0,'rgba(70,35,0,.95)');g.addColorStop(1,'rgba(70,35,0,0)')}else{g.addColorStop(0,'#000');g.addColorStop(.7,'#000');g.addColorStop(.78,'#666');g.addColorStop(1,'rgba(0,0,0,0)')}x.fillStyle=g;x.beginPath();x.arc(a.x,a.y,a.r,0,7);x.fill()}}}
+function drawF(){const c=P.fc,x=c.getContext('2d'),W=c.width,H=c.height,S=P.S,k=(P.nosoc||P.off||(P.nobat&&!P.chg))?0:P.hp/S.hp,sx=W/(S.w-.05);
+x.clearRect(0,0,W,H);x.save();rp(x,0,0,W,H,S.r*sx*.9);x.clip();x.fillStyle=S.nk?'#1d3557':'#050505';x.fillRect(0,0,W,H);
+if(S.nk){x.fillStyle=k>0?'#9fd19b':'#1b1f1b';rp(x,W*.14,H*.07,W*.72,H*.28,8);x.fill();if(k>0){x.fillStyle='#254';x.textAlign='center';x.font='bold 30px monospace';x.fillText('NOKIA',W/2,H*.2);x.font='16px monospace';x.fillText('Snake',W/2,H*.28)}
+for(let i=0;i<4;i++)for(let j=0;j<3;j++){x.fillStyle='#c9d3e6';rp(x,W*.15+j*W*.26,H*.45+i*H*.115,W*.2,H*.08,8);x.fill()}}
+else{const m=8;rp(x,m,m,W-2*m,H-2*m,S.r*sx*.7);
+if(k>.2){x.save();x.clip();appDraw(x,W,H);x.restore()}
+else if(k>0){x.fillStyle='#10131a';x.fill();for(const q of P.gl){x.fillStyle='hsl('+q[0]*360+',90%,55%)';x.fillRect(0,q[1]*H,W,3+q[2]*10)}}
+x.fillStyle='#000';if(S.isl){rp(x,W/2-34,m+6,68,18,9);x.fill()}else if(S.nt){rp(x,W/2-50,m-2,100,22,10);x.fill()}else{x.beginPath();x.arc(S.hl?W*.18:W/2,m+14,7,0,7);x.fill()}if(S.hb){x.fillStyle='#050505';x.fillRect(0,H-58,W,58);x.strokeStyle='#888';x.lineWidth=2;x.beginPath();x.arc(W/2,H-29,15,0,7);x.stroke()}}
+extra(x,W,H);drawMarks(x,P.fm,'rgba(255,255,255,.85)');chips(x);x.restore();P.ft.needsUpdate=true;if(P.fk)fkCopy()}
+function drawB(){const c=P.bc,x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);if(P.pt)P.pt(x,c.width,c.height);drawMarks(x,P.bm,P.S.dk?'rgba(255,255,255,.6)':'rgba(0,0,0,.55)');P.bt2.needsUpdate=true}
+function cv2(w,h){const c=document.createElement('canvas');c.width=256;c.height=Math.round(256*h/w);return c}
+function mkBat(fake){const{w,h,d}=P.S,tb=Math.min(.1,(d-BT-.03)*.6),b=new R.Group();b.userData={kind:'battery',fake,heat:0};b.add(new R.Mesh(new R.BoxGeometry(w*.62,h*.34,tb),M(fake?'#7bd13a':'#cfd6e0',{metalness:.5})));const s=new R.Mesh(new R.BoxGeometry(w*.62,.12,tb+.005),M(fake?'#ffe600':'#2a5bd7'));s.position.y=.05;b.add(s);b.position.set(0,-h*.12,d/2-.03-tb/2-.003);return b}
+function putBat(f){const b=mkBat(f);P.g.add(b);P.bat=b;P.nobat=0}
+function build(k){const S=SP[k],{w,h,d,r}=S;P={fz:[],app:0,score:0,py:0,vy:0,rz:0,thr:0,ret:0,flk:0,scr:0,S,hp:S.hp,g:new R.Group(),screws:[],left:4,cover:1,bat:null,px:0,pz:0,vx:0,vz:0,fm:[],bm:[],gl:Array.from({length:14},()=>[Math.random(),Math.random(),Math.random()]),dead:0,boom:0,sc:1};
+const sh=rr(w,h,r);sh.holes.push(rr(w-.18,h-.18,Math.max(.03,r-.09)));const cg=new R.ExtrudeGeometry(sh,{depth:d-BT,bevelEnabled:false});cg.translate(0,0,-(d-BT)/2);const ch=new R.Mesh(cg,M(S.f,{metalness:.7,roughness:.35}));ch.position.z=BT/2;ch.userData.kind='frame';P.g.add(ch);const fl2=slab(w-.15,h-.15,Math.max(.03,r-.07),.03,M('#1f7a52'));fl2.position.z=d/2-.015;fl2.userData.kind='chassis';P.g.add(fl2);
+P.fc=cv2(w-.05,h-.05);P.ft=new R.CanvasTexture(P.fc);
+const sc=new R.Mesh(new R.PlaneGeometry(w-.05,h-.05),new R.MeshBasicMaterial({map:P.ft,transparent:true}));sc.position.z=d/2+.002;sc.userData.kind='screen';P.g.add(sc);P.scm=sc;{const fp=new R.Mesh(new R.PlaneGeometry(w-.12,h-.12),new R.MeshStandardMaterial({map:mbT()}));fp.position.z=d/2+.0005;fp.userData.kind='chassis';P.g.add(fp)}
+const pcb=new R.Mesh(new R.PlaneGeometry(w-.2,h-.2),new R.MeshStandardMaterial({map:mbCopy(),roughness:.6}));pcb.rotation.y=Math.PI;pcb.position.z=d/2-.028;pcb.userData.kind='board';P.g.add(pcb);
+[['RAM',.32,h*.34,.34,.22,'#1c1c24'],['SoC',-.28,h*.34,.3,.3,'#2a2a33'],['Modem',.3,h*.14,.22,.16,'#262630'],['Ses',-.3,-h*.4,.25,.15,'#222'],['USB',0,-h*.45,.3,.1,'#999'],['Kamera',0,h*.44,.3,.16,'#101018'],['SIM',.5,-h*.4,.18,.12,'#c9a227']].forEach(q=>{const c=new R.Mesh(new R.BoxGeometry(q[3],q[4],.05),M(q[5],{metalness:.4}));c.position.set(q[1],q[2],d/2-.045);c.rotation.y=Math.PI;c.userData={kind:'part',name:q[0]};P.g.add(c)});
+const cv=new R.Group();cv.position.z=-d/2+BT/2;cv.userData.kind='cover';cv.add(slab(w,h,r,BT,M(S.c,S.tr?{transparent:true,opacity:.35,metalness:0}:{metalness:.2,roughness:.4})));
+P.bc=cv2(w,h);P.bt2=new R.CanvasTexture(P.bc);const dc=new R.Mesh(new R.PlaneGeometry(w,h),new R.MeshBasicMaterial({map:P.bt2,transparent:true}));dc.rotation.y=Math.PI;dc.position.z=-BT/2-.002;dc.userData.kind='cdecal';cv.add(dc);
+if(S.pl){const p=slab(S.pl[2],S.pl[3],S.pl[4]||.12,.05,M(S.pc||'#1b1b1f',{metalness:.5,roughness:.3}));p.position.set(S.pl[0],S.pl[1],-BT/2-.005);cv.add(p)}if(S.bar){const br=new R.Mesh(new R.BoxGeometry(w+.001,S.bar[1],.06),M('#111',{metalness:.6}));br.position.set(0,S.bar[0],-BT/2-.01);cv.add(br)}for(const c of S.cam){const l=new R.Mesh(new R.CylinderGeometry(c[2],c[2],.07,20),M(c[2]>.3?'#333':'#111',{metalness:.9,roughness:.2}));l.rotation.x=Math.PI/2;l.position.set(c[0],c[1],-BT/2-.01);cv.add(l)}
+P.g.add(cv);P.cv=cv;
+for(const sx of[-1,1])for(const sy of[-1,1]){const s=new R.Mesh(new R.CylinderGeometry(.06,.06,.05,10),M('#999',{metalness:.9}));s.rotation.x=Math.PI/2;s.position.set(sx*(w/2-.14),sy*(h/2-.14),-d/2-.015);s.userData.kind='screw';P.g.add(s);P.screws.push(s)}
+{const hw=(nm,x,y,sx,sy,sz,kd)=>{const m=new R.Mesh(new R.BoxGeometry(sx,sy,sz),M('#888',{metalness:.9,roughness:.3}));m.position.set(x,y,0);m.userData={kind:kd,name:nm};P.g.add(m)};
+hw('vol+',w/2+.02,h*.28,.07,.3,.09,'btn');hw('vol-',w/2+.02,h*.28-.36,.07,.3,.09,'btn');hw('power',w/2+.02,-h*.1,.07,.42,.09,'btn');
+const pt=new R.Mesh(new R.BoxGeometry(.3,.04,.07),M('#050505',{metalness:.2}));pt.position.set(0,-h/2-.002,0);pt.userData={kind:'port'};P.g.add(pt)}
+if(S.pen){const cp=new R.Mesh(new R.CylinderGeometry(.045,.045,.04,12),M('#999',{metalness:.9}));cp.position.set(-.45,-h/2-.005,0);cp.userData.kind='pencap';P.g.add(cp);P.cap=cp}putBat(0);scene.add(P.g);P.g.rotation.order='YXZ';drawF();drawB();ui()}
+function ui(){const p=Math.max(0,P.hp/P.S.hp*100);$('hp').style.width=p+'%';$('hn').textContent=P.S.n+' • dayanıklılık %'+Math.round(p)}
+function setPhone(k){cur=k;if(P)scene.remove(P.g);for(const b of deb)scene.remove(b.o);deb.length=0;for(const f of fx)scene.remove(f.m);fx.length=0;build(k);{const br=Object.keys(BR).find(b=>BR[b].includes(k));if(br&&br!=curB)showBrand(br);document.querySelectorAll('#md button').forEach(b=>b.classList.toggle('on',b.dataset.k==k))}}
+function fling(o,v,s){scene.attach(o);deb.push({o,v,s:s||new V(rnd(-6,6),rnd(-6,6),rnd(-6,6))})}
+function puff(p,n,col,s,l,z,up){const mt=MT[col]||(MT[col]=new R.MeshBasicMaterial({color:col}));for(let i=0;i<n;i++){const m=new R.Mesh(SG,mt);m.position.copy(p);scene.add(m);fx.push({m,v:new V(rnd(),rnd(),rnd()).multiplyScalar(s).add(new V(0,up,0)),l,L:l,z:z/.1})}}
+function kick(a){P.vz-=a*.05;P.vx+=rnd()*a*.03}
+function addCrackOld(f,uv,a){const c=f?P.fc:P.bc,W=c.width,H=c.height,n=4+Math.min(8,a/4|0),s=[];for(let i=0;i<n;i++){let g=rnd(0,6.28),x=uv.x*W,y=(1-uv.y)*H;const L=rnd(15,45)*Math.min(2,1+a/25);for(let j=0;j<4;j++){const X=x+Math.cos(g)*L/4,Y=y+Math.sin(g)*L/4;s.push([x,y,X,Y]);x=X;y=Y;g+=rnd(-.5,.5)}}(f?P.fm:P.bm).push({t:'c',s,w:1.2});f?drawF():drawB()}
+function crackLoc(lp,n){const S=P.S,f=n.z>0;addCrack(f,{x:f?lp.x/(S.w-.05)+.5:.5-lp.x/S.w,y:lp.y/(S.h-.05)+.5},12)}
+function mark(h,t,r){const k=h.object.userData.kind,f=k=='screen';if(!(f||k=='cdecal')||!h.uv)return;const c=f?P.fc:P.bc;(f?P.fm:P.bm).push({t,x:h.uv.x*c.width,y:(1-h.uv.y)*c.height,r});f?drawF():drawB()}
+const APPS=[['Saat','🕒','#3a7bd5'],['Oyun','🎯','#e63946'],['Fener','🔦','#f4c20d'],['Not','📝','#2a9d8f'],['Kamera','📷','#8e44ad'],['Ayar','⚙️','#6c757d']];
+APPS.push(['Web','🌐','#1a73e8'],['Hesap','🧮','#455a64'],['Müzik','🎵','#7b1fa2'],['Mesaj','💬','#2e7d32'],['Tube','📺','#e62117'],['Flappy','🐤','#2ecc71'],['Bloklar','🧱','#8d6e63'],['Cizim','🎨','#e91e63']);function ic(i,W,H){return[W*(.14+.24*(i%4)),H*(.3+.12*(i/4|0))]}
+function appDraw(x,W,H){const S=P.S,g=x.createLinearGradient(0,0,W,H),a=P.app;g.addColorStop(0,S.wp[0]);g.addColorStop(1,S.wp[1]);x.textAlign='center';x.fillStyle=g;x.fillRect(0,0,W,H);
+if(a=='Fener'){x.fillStyle='#fff';x.fillRect(0,0,W,H)}
+else if(a=='Saat'){x.fillStyle='#0b0e17';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 46px sans-serif';x.fillText(new Date().toLocaleTimeString('tr-TR'),W/2,H*.45)}
+else if(a=='Oyun'){x.fillStyle='#10131a';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 26px sans-serif';x.fillText('Skor: '+P.score,W/2,H*.15);const X=P.tx||W/2,Y=P.ty||H/2;x.fillStyle='#e63946';x.beginPath();x.arc(X,Y,26,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(X,Y,10,0,7);x.fill()}
+else if(a=='Not'){x.fillStyle='#fff7c2';x.fillRect(0,0,W,H);x.fillStyle='#333';x.font='20px sans-serif';['Alışveriş:','- ekmek','- yeni telefon 😅','- tornavida'].forEach((t,i)=>x.fillText(t,W/2,H*.2+i*32))}
+else if(a=='Kamera'){x.fillStyle='#000';x.fillRect(0,0,W,H);x.fillStyle='#fff';if(!P.lensGone)camScene(x,W,H);if(P.lensGone){x.font='bold 15px sans-serif';x.fillText('Kamera Uygulaması Çalışmıyor',W/2,H/2)}else{x.strokeStyle='#fff';x.lineWidth=4;x.beginPath();x.arc(W/2,H*.8,28,0,7);x.stroke();x.fillStyle=P.shut?'#fff':'#888';x.beginPath();x.arc(W/2,H*.8,20,0,7);x.fill()}}
+else if(a=='Flappy'){const F=fbF();x.fillStyle='#70c5ce';x.fillRect(0,0,W,H);x.fillStyle='#3fa73f';for(const p of F.p){x.fillRect(p.x,0,42,p.g-46);x.fillRect(p.x,p.g+46,42,H-p.g-46)}x.fillStyle='#ded895';x.fillRect(0,H-26,W,26);x.fillStyle='#ffd400';x.beginPath();x.arc(50,F.y,11,0,7);x.fill();x.fillStyle='#fff';x.font='bold 30px sans-serif';x.fillText(F.s,W/2,50);if(F.go){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,H*.35,W,90);x.fillStyle='#fff';x.font='bold 24px sans-serif';x.fillText('Bitti! Dokun',W/2,H*.35+55)}}
+else if(a=='Bloklar'){const g=bkF(),BC=[0,'#4caf50','#8d6e63','#888','#6d4c41','#2e7d32'];x.fillStyle='#8fd3ff';x.fillRect(0,0,W,H);x.fillStyle='#ffe14a';x.fillRect(W-50,14,28,28);for(let r=0;r<12;r++)for(let c=0;c<8;c++){const t=g[r][c];if(!t)continue;const X=c*32,Y=60+r*32;x.fillStyle=BC[t];x.fillRect(X,Y,32,32);x.fillStyle='rgba(0,0,0,.25)';x.fillRect(X,Y+28,32,4);x.fillRect(X+28,Y,4,32);x.fillStyle='rgba(255,255,255,.15)';x.fillRect(X,Y,32,4)}x.fillStyle='#fff';x.font='bold 16px sans-serif';x.fillText('Blok: '+(P.inv||0),50,30)}
+else if(a=='Cizim'){x.fillStyle='#fff';x.fillRect(0,0,W,H);for(const d of P.dots||[]){x.fillStyle=d.c;x.beginPath();x.arc(d.x,d.y,d.r||9,0,7);x.fill()}x.fillStyle='#333';x.font='16px sans-serif';x.fillText('Dokunup çiz',W/2,24)}
+else if(a=='Hesap'){x.fillStyle='#1c1c1e';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 34px sans-serif';x.textAlign='right';x.fillText((P.ce||'0').slice(-12),W-12,H*.3-30);x.textAlign='center';['C','(',')','÷',7,8,9,'×',4,5,6,'-',1,2,3,'+',0,'.','⌫','='].forEach((k,i)=>{const X=(i%4)*64+32,Y=H*.3+Math.floor(i/4)*52+26;x.fillStyle=(i%4==3)?'#ff9f0a':(i<3?'#a5a5a5':'#333');x.beginPath();x.arc(X,Y,22,0,7);x.fill();x.fillStyle='#fff';x.font='bold 20px sans-serif';x.fillText(k,X,Y+7)})}
+else if(a=='Müzik'){x.fillStyle='#12001f';x.fillRect(0,0,W,H);const tm=P.tm||0;for(let i=0;i<16;i++){const hh=P.mp?20+Math.abs(Math.sin(tm*5+i*.9))*Math.abs(Math.cos(tm*2+i))*160:8;x.fillStyle='hsl('+(i*22+tm*40)%360+',80%,60%)';x.fillRect(12+i*15,H*.55-hh,11,hh)}x.fillStyle='#fff';x.font='bold 18px sans-serif';x.fillText(P.mp?'♪ Çalıyor: Remix (çakma)':'Dokun: çal',W/2,H*.7)}
+else if(a=='Mesaj'){x.fillStyle='#ece5dd';x.fillRect(0,0,W,H);x.fillStyle='#075e54';x.fillRect(0,0,W,44);x.fillStyle='#fff';x.font='bold 18px sans-serif';x.fillText('Mesajlar',W/2,29);const MS=P.msgs||(P.msgs=[['Selam! Telefon nasıl?',0]]);MS.slice(-7).forEach((m,i)=>{const Y=60+i*52,X0=m[1]?W-190:10;x.fillStyle=m[1]?'#dcf8c6':'#fff';rp(x,X0,Y,180,40,10);x.fill();x.fillStyle='#222';x.font='13px sans-serif';x.fillText(m[0],X0+90,Y+25)});x.fillStyle='#666';x.font='12px sans-serif';x.fillText('dokun: mesaj gönder',W/2,H-60)}
+else if((a=='Tube'||a=='Web')&&P.nonet){x.fillStyle='#202124';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='48px sans-serif';x.fillText('🦖',W/2,H*.35);x.font='bold 18px sans-serif';x.fillText('İnternet bağlantısı yok',W/2,H*.48);x.font='12px sans-serif';x.fillStyle='#aaa';x.fillText('ERR_INTERNET_DISCONNECTED',W/2,H*.54)}
+else if(a=='Web'){x.fillStyle='#fff';x.fillRect(0,0,W,H);x.font='bold 34px sans-serif';const GL=['G','u','g','ı','l'],GC=['#4285f4','#ea4335','#fbbc05','#4285f4','#34a853'];GL.forEach((c,i)=>{x.fillStyle=GC[i];x.fillText(c,W/2-50+i*25,80)});x.strokeStyle='#bbb';x.lineWidth=1.5;rp(x,20,110,W-40,34,17);x.stroke();x.fillStyle='#888';x.font='13px sans-serif';x.fillText('ekran tamiri ne kadar',W/2,132);[['Ekran tamiri fiyatları 2026','kirik-ekran.com'],['Çakma ekran nasıl takılır?','cakmaekran.net'],['Telefon kırma rekoru','rekorlar.org']].forEach((r,i)=>{const Y=185+((i+(P.wq||0))%3)*70;x.fillStyle='#1a0dab';x.font='bold 14px sans-serif';x.fillText(r[0],W/2,Y);x.fillStyle='#006621';x.font='12px sans-serif';x.fillText(r[1],W/2,Y+18)})}
+else if(a=='Tube'){x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#e62117';x.fillRect(0,0,W,44);x.fillStyle='#fff';x.font='bold 20px sans-serif';x.fillText('▶ YouToub',W/2,30);const TV=[['Telefon kırma rekoru','#ff7a1a'],['Kedi videosu 😺','#8e44ad'],['Canlı: ekran tamiri','#16a085'],['Minecraft çakması','#2c3e50']];
+if(!P.yt){TV.forEach((t,i)=>{const Y=56+i*100;x.fillStyle=t[1];x.fillRect(8,Y,W-16,70);x.fillStyle='#fff';x.font='28px sans-serif';x.fillText('▶',W/2,Y+46);x.fillStyle='#222';x.font='14px sans-serif';x.fillText(t[0],W/2,Y+90)})}
+else{const t=TV[P.yt-1],tm=P.ytT||0;x.fillStyle=t[1];x.fillRect(0,44,W,150);for(let i=0;i<5;i++){x.fillStyle='hsl('+(i*70+tm*60)%360+',80%,60%)';x.beginPath();x.arc(W/2+Math.sin(tm*2+i)*90,119+Math.cos(tm*3+i*1.3)*45,12+i*2,0,7);x.fill()}x.fillStyle='rgba(0,0,0,.5)';x.fillRect(0,186,W,8);x.fillStyle='#e62117';x.fillRect(0,186,W*((tm%30)/30),8);x.fillStyle='#222';x.font='bold 16px sans-serif';x.fillText(t[0],W/2,222);x.font='14px sans-serif';x.fillText('👍 '+(P.yl||0)+'  (dokun: beğen)',W/2,250)}}
+else if(a=='Ayar'){x.fillStyle='#f2f2f2';x.fillRect(0,0,W,H);x.fillStyle='#333';x.font='20px sans-serif';['Wi-Fi','Bluetooth','Pil: %'+(P.bat?'87':'0'),'Ekran'].forEach((t,i)=>x.fillText(t,W/2,H*.2+i*34))}
+else{x.font='bold 54px sans-serif';x.fillStyle='#fff';x.fillText('12:30',W/2,H*.18);APPS.forEach((p,i)=>{const[X,Y]=ic(i,W,H);x.fillStyle=p[2];rp(x,X-26,Y-26,52,52,14);x.fill();x.font='28px sans-serif';x.fillStyle='#fff';x.fillText(p[1],X,Y+10);x.font='11px sans-serif';x.fillText(p[0],X,Y+42)})}
+if(a){x.fillStyle=a=='Fener'||a=='Not'||a=='Ayar'?'#000':'#fff';rp(x,W/2-30,H-22,60,5,3);x.fill()}}
+function extra(x,W,H){if(P.hp<=0)return;tintDraw(x,W,H);for(const z of P.fz){if(z.t!='ink'){if(z.ph===undefined)z.ph=Math.random()<.5?rnd(0,6):-1;if(z.ph>=0&&Math.sin((P.tm||0)*14+z.ph)<0)continue}if(z.t=='dead'){x.fillStyle=z.c;x.beginPath();x.moveTo(z.x,z.y);x.lineTo(z.x+z.w,z.y);const n=14;for(let i=n;i>=0;i--)x.lineTo(z.x+z.w*i/n,z.y+z.h+Math.sin(i*2.7+z.y)*9+Math.sin(i*7.1)*5);x.closePath();x.fill()}else if(z.t=='v'){x.fillStyle=z.c;x.fillRect(z.x-z.w/2,0,z.w,H);x.fillStyle='rgba(0,0,0,.5)';x.fillRect(z.x+z.w/2,0,2,H)}else if(z.t=='h'){x.fillStyle=z.c;x.fillRect(0,z.y,W,z.w)}else if(z.t=='band'){x.fillStyle='#000';x.fillRect(0,z.y,W,z.h)}else if(z.t=='ink'){inkDraw(x,z,W,H)}else if(0){for(const b of z.b){let cx,cy;if(z.dx){cx=(z.dx>0?0:W)+z.dx*b.u*z.k*z.max*W;cy=z.y+b.v*(30+z.k*H*.25)}else{cx=z.x+b.v*(30+z.k*W*.25);cy=b.u*z.k*z.max*H}const r=b.r*(.5+z.k);x.fillStyle='rgba(70,30,130,.7)';x.beginPath();x.arc(cx,cy,r+3,0,7);x.fill();x.fillStyle='#000';x.beginPath();x.arc(cx,cy,r,0,7);x.fill()}}}
+if(P.flk){if(P.flk.c=='tear'){for(let i=0;i<10;i++){x.fillStyle='hsl('+((P.flk.s*997+i*60)%360)+',90%,50%)';x.fillRect(0,(P.flk.s*131+i*173)%H,W,4+i*3)}}else{x.fillStyle=P.flk.c;x.fillRect(0,0,W,H)}}
+if(P.volT>0){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(W-30,H*.3,14,H*.4);x.fillStyle='#fff';const v=(P.vol===undefined?7:P.vol)/15;x.fillRect(W-28,H*.7-2-(H*.4-4)*v,10,(H*.4-4)*v+2)}
+if(P.warn>0){x.fillStyle='rgba(0,0,0,.75)';x.fillRect(10,H*.35,W-20,110);x.fillStyle='#ffd400';x.font='bold 18px sans-serif';x.textAlign='center';x.fillText('⚠ Nem algılandı',W/2,H*.35+38);x.fillStyle='#fff';x.font='13px sans-serif';x.fillText('Şarj girişi ıslak.',W/2,H*.35+62);x.fillText('Kurulayıp tekrar dene.',W/2,H*.35+82)}
+if(P.chg){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(W/2-100,10,200,46);x.fillStyle=P.portBad?'#ff6b6b':'#7CFC00';x.font='bold 15px sans-serif';x.textAlign='center';x.fillText(P.portBad?(['Şarj oluyor...','Şarj oluyor... şarj oluyor','HATA','Şarj oluyor...'][(P.es|0)%4]):'⚡ Şarj oluyor %'+Math.floor(P.pct),W/2,40)}
+const s=x.createLinearGradient(0,0,W,H);s.addColorStop(0,'rgba(255,255,255,.12)');s.addColorStop(.4,'rgba(255,255,255,0)');x.fillStyle=s;x.fillRect(0,0,W,H)}
+function addCrackV2(f,uv,a){const c=f?P.fc:P.bc,W=c.width,H=c.height,x0=uv.x*W,y0=(1-uv.y)*H,s=[],ed=Math.min(uv.x,1-uv.x,uv.y,1-uv.y),r=Math.random(),q=Math.min(2,1+a/25);
+const ln=(x,y,g,L,n,wb)=>{for(let j=0;j<n;j++){const X=x+Math.cos(g)*L/n,Y=y+Math.sin(g)*L/n;s.push([x,y,X,Y]);x=X;y=Y;g+=rnd(-wb,wb)}};
+if(ed<.14){const g=Math.atan2(H/2-y0,W/2-x0)+rnd(-.4,.4);ln(x0,y0,g,rnd(.6,1.2)*Math.max(W,H)*Math.min(1,.4+a/35),10,.22);for(let i=0;i<3;i++){const p=s[rnd(1,8)|0];ln(p[2],p[3],g+rnd(-1.2,1.2),rnd(20,70),4,.3)}}
+else if(r<.35){const n=8+(a/3|0);for(let i=0;i<n;i++)ln(x0,y0,i*6.28/n+rnd(-.2,.2),rnd(40,110)*q,4,.25);for(const rr2 of[14,30,50])for(let j=0;j<10;j++){const g1=j*.628,g2=g1+.628;s.push([x0+Math.cos(g1)*rr2,y0+Math.sin(g1)*rr2,x0+Math.cos(g2)*rr2,y0+Math.sin(g2)*rr2])}}
+else if(r<.65){const g=rnd(0,3.14);for(let i=0;i<2+(a/12|0);i++)ln(x0+rnd(-20,20),y0+rnd(-20,20),g+rnd(-.5,.5),rnd(.5,1)*Math.max(W,H)*.6*q,8,.12)}
+else for(let i=0;i<5+(a/4|0);i++)ln(x0,y0,rnd(0,6.28),rnd(20,60)*q,4,.5);
+(f?P.fm:P.bm).push({t:'c',s,w:rnd(1,2)});f?drawF():drawB();if(f&&a>=8)fx2(uv,a)}
+function fx2Old(uv,a){const W=P.fc.width,H=P.fc.height,x=uv.x*W,y=(1-uv.y)*H,r=Math.random()/Math.min(1,a/14);
+if(uv.y>.78&&r<.5){P.fz.push({t:'dead',x:0,y:0,w:W,h:y+rnd(10,70),c:Math.random()<.5?'#000':'#fff'});toast('Ekranın üstü gitti!')}
+else if(r<.3){P.fz.push({t:'v',x,w:rnd(2,6),c:'#18e32a'});toast('Yeşil çizgi 🟢')}
+else if(r<.42)P.fz.push({t:'v',x:x+rnd(-12,12),w:rnd(2,5),c:'#ff2bd6'});
+else if(r<.52)P.fz.push({t:'h',y,w:rnd(2,8),c:'#18c8ff'});
+else if(r<.7){P.fz.push({t:'ink',x,y,k:.15,c:['#1a1066','#000','#6a0dad','#0a3d62'][rnd(0,4)|0],b:Array.from({length:5},()=>({x:rnd(-25,25),y:rnd(-25,25),r:rnd(25,60)}))});P.dirty=1;toast('Mürekkep akıyor 🖤')}
+drawF()}
+function tap(h,k){const S=P.S;if((P.off||(P.nobat&&!P.chg))&&k=='screen'){toast('Ekran kapalı');return}if(k!='screen'){toast('Parmakla ekrana dokun');return}if(P.hp<=0){toast('Ekran ölü 💀');return}const W=P.fc.width,H=P.fc.height,x=h.uv.x*W,y=(1-h.uv.y)*H;
+if(P.flk||P.fz.some(z=>z.t=='dead'&&x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h)){toast('Dokunmatik çalışmıyor…');return}
+if(P.tf&&Math.random()<.25*P.tf){toast('Dokunmatik arızalı ⚡');return}if(P.wet>0&&Math.random()<.6){toast('Islak ekran, dokunmatik çalışmıyor 💧');return}snd(900,.05,'triangle',.1);if(S.nk){toast('📞 Tuş tuş…');return}
+if(P.app&&y>H-45)P.app=0;
+else if(!P.app){if(P.noram){toast('RAM yok! Uygulama açılmıyor');return}if(P.ramBad&&Math.random()<.5){toast('Uygulama çöktü 💥');return}APPS.forEach((p,i)=>{const[X,Y]=ic(i,W,H);if(Math.hypot(x-X,y-Y)<34)P.app=p[0]})}
+else if(P.app=='Oyun'){P.score++;P.tx=rnd(40,W-40);P.ty=rnd(H*.25,H*.75)}
+else if(P.app=='Hesap'){const c=Math.floor(x/64),r=Math.floor((y-H*.3)/52);if(r>=0&&r<5&&c>=0&&c<4){const k=String(['C','(',')','÷',7,8,9,'×',4,5,6,'-',1,2,3,'+',0,'.','⌫','='][r*4+c]);let e=P.ce||'';if(k=='C')e='';else if(k=='⌫')e=e.slice(0,-1);else if(k=='='){try{if(/^[0-9+\-*\/.()÷×]+$/.test(e)){e=String(Math.round(Function('return '+e.replace(/÷/g,'/').replace(/×/g,'*'))()*1e8)/1e8)}}catch(_){e='Hata'}}else e=(e=='Hata'?'':e)+k;P.ce=e}}
+else if(P.app=='Müzik'){P.mp=!P.mp}
+else if(P.app=='Mesaj'){const R2=['Ekran kırıldı mı? 😅','Haha yok artık','Yeni telefon al','Tamir pahalı!','Kameraya bakma 📷'],m=P.msgs||(P.msgs=[]);m.push(['Tamam!',1]);m.push([R2[rnd(0,5)|0],0])}
+else if(P.app=='Web'){if(!P.nonet)P.wq=((P.wq||0)+1)%3}
+else if(P.app=='Tube'){if(P.nonet){}else if(!P.yt){const i=Math.floor((y-56)/100);if(i>=0&&i<4&&y-56-i*100<75){P.yt=i+1;P.ytT=0}}else if(y>200)P.yl=(P.yl||0)+1;else P.yt=0}
+else if(P.app=='Flappy'){const F=fbF();if(F.go)P.fb=null;else F.v=-290}
+else if(P.app=='Bloklar'){const g=bkF(),c=Math.floor(x/32),r=Math.floor((y-60)/32);if(r>=0&&r<12&&c>=0&&c<8){if(g[r][c]){g[r][c]=0;P.inv=(P.inv||0)+1}else if(P.inv>0){g[r][c]=4;P.inv--}}}
+else if(P.app=='Cizim'){(P.dots=P.dots||[]).push({x,y,r:P.penTap?3:9,c:'hsl('+rnd(0,360)+',80%,50%)'});if(P.dots.length>300)P.dots.shift()}
+else if(P.app=='Kamera'&&!P.lensGone&&Math.hypot(x-W/2,y-H*.8)<34){P.shut=1;setTimeout(()=>{P.shut=0;drawF()},150);toast('📸 Fotoğraf çekildi')}
+drawF()}
+function toss(){if(P.boom||P.thr)return;P.thr=1;P.tt=0;P.vy=8;P.vz=-9;P.vx=rnd(-3,3);P.sp=new V(rnd(-7,7),rnd(-7,7),rnd(-5,5));snd(300,.4,'sine',.15,300);toast('Fırlatıldı! 🤾')}
+function impact(v){const n=1+(v/6|0);for(let i=0;i<n;i++)addCrack(Math.random()<.6,{x:rnd(.1,.9),y:rnd(.1,.9)},v*2.2);P.hp-=v*2;snd(150,.2,'square',.3,-100);cs=Math.max(cs,.12);
+if(0){const l=P.cv.children.find(c=>c.userData.kind=='lens');if(l){fling(l,new V(rnd(-3,3),4,rnd(-2,2)));P.lensGone=1;toast('Kamera fırladı 📷')}}
+if(P.hp<=0&&!P.dead){P.dead=1;toast('💀 Telefon öldü')}drawF();ui()}
+let MB;function mbT(){if(MB)return MB;const c=document.createElement('canvas');c.width=256;c.height=512;const x=c.getContext('2d');x.fillStyle='#1b6e4a';x.fillRect(0,0,256,512);x.strokeStyle='#c9a24a';x.lineWidth=1.5;for(let i=0;i<70;i++){x.beginPath();let X=rnd(0,256),Y=rnd(0,512);x.moveTo(X,Y);for(let j=0;j<4;j++){if(j%2)X+=rnd(-50,50);else Y+=rnd(-50,50);x.lineTo(X,Y)}x.stroke()}
+for(const q of[[20,20,70,50,'#222'],[110,30,40,40,'#333'],[170,20,60,70,'#111'],[20,100,50,40,'#2c2c2c'],[190,110,40,30,'#444'],[20,380,60,50,'#222'],[100,400,50,70,'#111'],[180,390,50,50,'#333'],[100,460,120,30,'#555']]){x.fillStyle=q[4];x.fillRect(q[0],q[1],q[2],q[3]);x.strokeStyle='#bbb';x.lineWidth=1;x.strokeRect(q[0]+3,q[1]+3,q[2]-6,q[3]-6);x.fillStyle='#ddd';for(let i=0;i<6;i++)x.fillRect(q[0]+6+i*(q[2]/7),q[1]-2,3,2)}
+x.fillStyle='#ddb';for(let i=0;i<40;i++)x.fillRect(rnd(0,250),rnd(0,500),4,3);x.fillStyle='#fff';x.font='10px monospace';x.fillText('SOC 8-CORE',24,48);x.fillText('RAM',116,52);return MB=new R.CanvasTexture(c)}
+function grow(s,x,y,g,L,dep){const n=Math.max(2,L/6|0);for(let j=0;j<n;j++){const X=x+Math.cos(g)*6,Y=y+Math.sin(g)*6;s[dep].push([x,y,X,Y]);x=X;y=Y;g+=rnd(-.3,.3);if(dep<2&&Math.random()<.09)grow(s,x,y,g+rnd(-1.3,1.3),L*rnd(.2,.5),dep+1)}return[x,y,g]}
+function addCrack0(f,uv,a){const c=f?P.fc:P.bc,W=c.width,H=c.height,x0=uv.x*W,y0=(1-uv.y)*H,s=[[],[],[]],ed=Math.min(uv.x,1-uv.x,uv.y,1-uv.y),q=Math.min(2.2,.5+a/16),tp=(P.tips=P.tips||[[],[]])[f?0:1],ct=Math.atan2(H/2-y0,W/2-x0),M2=Math.max(W,H);
+if(ed<.16){const n=1+(a/14|0);for(let i=0;i<n;i++){const e=grow(s,x0,y0,ct+rnd(-.5,.5),rnd(.5,1.1)*M2*q*.6,0);tp.push({x:e[0],y:e[1],g:e[2]})}for(let i=0;i<3;i++)grow(s,x0,y0,rnd(0,6.28),rnd(10,30)*q,1)}
+else{const n=6+(a/3|0);for(let i=0;i<n;i++){const e=grow(s,x0,y0,i*6.28/n+rnd(-.3,.3),rnd(25,85)*q,0);if(i%3==0)tp.push({x:e[0],y:e[1],g:e[2]})}for(const R2 of[10,22,38])for(let j=0;j<9;j++){const g1=j*.7+rnd(-.1,.1);s[1].push([x0+Math.cos(g1)*R2,y0+Math.sin(g1)*R2,x0+Math.cos(g1+.7)*R2,y0+Math.sin(g1+.7)*R2])}}
+for(const t of tp)if(Math.random()<.15+a/70){const e=grow(s,t.x,t.y,t.g+rnd(-.3,.3),rnd(20,70)*q,0);t.x=e[0];t.y=e[1];t.g=e[2]}
+if(tp.length>40)tp.splice(0,tp.length-40);
+const L=f?P.fm:P.bm;[1.8,1.1,.7].forEach((w,i)=>L.push({t:'c',s:s[i],w,g:.05}));L.push({t:'i',x:x0,y:y0,r:6+a/2});P.cg=1;f?drawF():drawB();if(f)fx2(uv,a)}
+const sl=new R.Line(new R.BufferGeometry(),new R.LineBasicMaterial({color:0xff3b30}));sl.frustumCulled=false;sl.visible=false;scene.add(sl);
+function sawCut(a,b){if(!a||!b||P.boom||P.thr)return;const pa=a.point,pb=b.point;if(pa.distanceTo(pb)<.3){toast('Daha uzun sürükle ✂️');return}if((P.nc||0)>=5){toast('Yeterince kestin!');return}
+const f=pa.clone().add(pb).multiplyScalar(.5).sub(cam.position).normalize(),n=new V().crossVectors(pb.clone().sub(pa),f).normalize(),plw=new R.Plane().setFromNormalAndCoplanarPoint(n,pa),inv=m=>new R.Matrix4().copy(m).invert();P.g.updateMatrixWorld(true);const nl=plw.clone().applyMatrix4(inv(P.g.matrixWorld)).normal;
+const mk=(g,wp)=>g.traverse(m=>{if(m.isMesh){if(g.userData.pc)m.material=m.material.clone();m.material.clippingPlanes=wp}});
+if(!P.pcs){const m0={g:null,pl:[],wp:[]};P.pcs=[m0];for(const c of P.g.children)mk(c,m0.wp)}
+const list=[...P.pcs],out=[];for(const p of list){const m=(p.g||P.g).matrixWorld,pp=plw.clone().applyMatrix4(inv(m));let gB;if(p.g)gB=p.g.clone(true);else{gB=new R.Group();for(const c of P.g.children)if(!c.userData.pc)gB.add(c.clone(true))}
+gB.userData.pc=1;const B={g:gB,pl:p.pl.map(q=>q.clone()).concat(new R.Plane(pp.normal.clone().negate(),-pp.constant)),wp:[]};B.wp=B.pl.map(()=>new R.Plane());mk(gB,B.wp);gB.position.addScaledVector(nl,-(p.g?.1:.2));if(p.g)p.g.position.addScaledVector(nl,.1);P.g.add(gB);p.pl.push(pp);p.wp.push(new R.Plane());out.push(B)}
+P.pcs.push(...out);P.nc=(P.nc||0)+1;puff(pa,10,0xffd54a,4,.4,.04,0);puff(pb,10,0xffd54a,4,.4,.04,0);snd(100,.5,'sawtooth',.2,30);hurt(6);toast('✂️ '+P.pcs.length+' parça')}
+function inkDraw(x,z,W,H){const hz=z.dx!=0,L=hz?W:H,A=hz?H:W,n=28,hw=30+z.k*A*.3,c0=hz?z.y:z.x,e0=hz?(z.dx>0?0:W):0,sg=z.dx||1,pts=[];
+for(let j=0;j<=n;j++){const u=j/n*2-1,s=c0+u*hw,tp=1-Math.abs(u)*.55,w=.5+.35*Math.sin(j*.55+c0)+.25*Math.sin(j*1.7+c0*.3)+.2*Math.sin(j*3.1+c0),dr=(j%6==3?.9:0)+(j%11==5?1.2:0);pts.push([s,z.k*z.max*L*Math.max(.12,w*tp)*(1+dr)])}
+const Q=(s,e)=>hz?[e0+sg*e,s]:[s,e0+e];let q=hz?[e0,pts[0][0]]:[pts[0][0],e0];x.beginPath();x.moveTo(q[0],q[1]);for(const p of pts){q=Q(p[0],p[1]);x.lineTo(q[0],q[1])}q=hz?[e0,pts[n][0]]:[pts[n][0],e0];x.lineTo(q[0],q[1]);x.closePath();x.fillStyle='#000';x.fill();x.strokeStyle='rgba(80,40,150,.8)';x.lineWidth=3;x.lineJoin='round';x.stroke()}
+function addCrack1(f,uv,a){if(uv.x<.16||uv.x>.84||uv.y<.16||uv.y>.84||Math.random()<.4)return addCrack0(f,uv,a);
+const c=f?P.fc:P.bc,W=c.width,H=c.height,x0=uv.x*W,y0=(1-uv.y)*H,s=[[],[],[]],v=Math.random(),q=Math.min(2.2,.5+a/16);
+if(v<.34){const g=rnd(0,3.14);for(let i=0;i<2+(a/10|0);i++)grow(s,x0+rnd(-30,30),y0+rnd(-30,30),g+rnd(-.35,.35),rnd(.6,1.1)*Math.max(W,H),0)}
+else if(v<.67){let px=x0,py=y0;for(let i=0;i<8+(a/4|0);i++){const g=rnd(0,6.28),l=rnd(15,50)*q,nx=px+Math.cos(g)*l,ny=py+Math.sin(g)*l;s[0].push([px,py,nx,ny]);if(Math.random()<.6)s[1].push([x0,y0,nx,ny]);px=nx;py=ny}for(let i=0;i<5;i++)grow(s,x0,y0,rnd(0,6.28),rnd(25,70)*q,1)}
+else{for(const R2 of[14,28,46,70,100]){const g0=rnd(0,6.28),sp=rnd(1.5,4);for(let j=0;j<14;j++){const g1=g0+sp*j/14,g2=g0+sp*(j+1)/14;s[1].push([x0+Math.cos(g1)*R2,y0+Math.sin(g1)*R2,x0+Math.cos(g2)*R2,y0+Math.sin(g2)*R2])}}for(let i=0;i<5;i++)grow(s,x0,y0,rnd(0,6.28),rnd(40,100)*q,0)}
+const L=f?P.fm:P.bm;[1.8,1.1,.7].forEach((w,i)=>L.push({t:'c',s:s[i],w,g:.05}));L.push({t:'i',x:x0,y:y0,r:6+a/2});P.cg=1;f?drawF():drawB();if(f)fx2(uv,a)}
+function addCrack(f,uv,a){if(a<10){scratch(f,uv,a);return}(Math.random()<.45?crackX:addCrack1)(f,uv,a);link(f,uv,a);if(f){chipAt(uv,a);if(a>=18&&Math.random()<.35)midChip(uv,a);drawF()}}
+function scratch(f,uv,a){const c=f?P.fc:P.bc,x0=uv.x*c.width,y0=(1-uv.y)*c.height,s=[];for(let i=0;i<2+(Math.random()*3|0);i++){let g=rnd(0,6.28),x=x0+rnd(-6,6),y=y0+rnd(-6,6);for(let j=0;j<3;j++){const X=x+Math.cos(g)*rnd(5,14),Y=y+Math.sin(g)*rnd(5,14);s.push([x,y,X,Y]);x=X;y=Y;g+=rnd(-.4,.4)}}(f?P.fm:P.bm).push({t:'c',s,w:.4,g:.3});P.cg=1;f?drawF():drawB()}
+function link(f,uv,a){const c=f?P.fc:P.bc,W=c.width,H=c.height,x0=uv.x*W,y0=(1-uv.y)*H,tp=(P.tips=P.tips||[[],[]])[f?0:1],s=[];
+const near=tp.map(t=>({t,d:Math.hypot(t.x-x0,t.y-y0)})).filter(o=>o.d>25&&o.d<W*1.6).sort((p,q)=>p.d-q.d).slice(0,1+(a>14?1:0)+(Math.random()<.3?1:0));
+for(const o of near){let x=x0,y=y0;const n=Math.max(3,o.d/9|0);for(let j=1;j<=n;j++){const u=j/n,X=x0+(o.t.x-x0)*u+(j<n?rnd(-7,7):0),Y=y0+(o.t.y-y0)*u+(j<n?rnd(-7,7):0);s.push([x,y,X,Y]);x=X;y=Y}}
+tp.push({x:x0,y:y0,g:rnd(0,6.28)});if(tp.length>40)tp.shift();if(near.length){(f?P.fm:P.bm).push({t:'c',s,w:1.4,g:.05});P.cg=1;f?drawF():drawB()}}
+function chips(x){for(const z of P.fz)if(z.t=='chip'){x.save();x.globalCompositeOperation='destination-out';x.beginPath();z.p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fill();x.restore();x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=1.2;x.stroke()}}
+function chipAt(uv,a){if(a<12)return;const W=P.fc.width,H=P.fc.height,x=uv.x*W,y=(1-uv.y)*H,d=[x,W-x,y,H-y],m=Math.min(...d),sd=d.indexOf(m);if(m>W*.14||Math.random()>Math.min(.85,a/28))return;
+const hz=sd<2,k=Math.min(1.7,.6+a/30),span=rnd(.1,.3)*(hz?H:W)*k*(sd>1?1.3:1),dep=rnd(.05,.2)*(hz?W:H)*k,c=hz?y:x,mp=(s,e)=>sd==0?[e,s]:sd==1?[W-e,s]:sd==2?[s,e]:[s,H-e],p=[mp(c-span/2,-4)],N=6+(Math.random()*5|0);
+for(let i=0;i<=N;i++){const s=c-span/2+span*i/N+rnd(-6,6),edge=1-Math.abs(i/N*2-1)*rnd(.2,.7);p.push(mp(s,dep*edge*rnd(.35,1)))}p.push(mp(c+span/2,-4));P.fz.push({t:'chip',p,ph:-1});toast('Ekranın kenarı parçalandı 💥')}
+function midChip(uv,a){const W=P.fc.width,H=P.fc.height,x=uv.x*W+rnd(-25,25),y=(1-uv.y)*H+rnd(-25,25),n=7+(Math.random()*5|0),r=rnd(8,22)*(1+a/40),p=[];for(let i=0;i<n;i++){const g=i*6.28/n+rnd(-.25,.25),q=r*rnd(.35,1.5);p.push([x+Math.cos(g)*q,y+Math.sin(g)*q])}P.fz.push({t:'chip',p,ph:-1})}
+function drillHole(h,k){if(k!='screen'||!h.uv)return;const W=P.fc.width,H=P.fc.height,x=h.uv.x*W,y=(1-h.uv.y)*H,r=rnd(13,22),p=[];for(let i=0;i<12;i++){const g=i*.5236,q=r*rnd(.6,1.25);p.push([x+Math.cos(g)*q,y+Math.sin(g)*q])}P.fz.push({t:'chip',p,ph:-1});P.tf=(P.tf||0)+1;P.fz.push({t:'v',x:x+rnd(-8,8),w:rnd(2,5),c:['#18e32a','#f0f','#0ff'][rnd(0,3)|0]});toast('Matkap ekranı deldi! Dokunmatik arızalanıyor ⚡');drawF()}
+const SPC=[['#ff3b30',0xff3b30],['#34c759',0x34c759],['#0a84ff',0x0a84ff],['#ffd60a',0xffd60a],['#ff2dd6',0xff2dd6],['#ffffff',0xffffff],['#111111',0x111111]];let spc=0;
+const PT=[(x,W,H)=>{x.strokeStyle='rgba(255,255,255,.5)';x.lineWidth=10;for(let i=-H;i<W;i+=28){x.beginPath();x.moveTo(i,0);x.lineTo(i+H,H);x.stroke()}},(x,W,H)=>{x.fillStyle='rgba(255,255,255,.45)';for(let i=0;i<W;i+=22)for(let j=0;j<H;j+=22){x.beginPath();x.arc(i+11,j+11,6,0,7);x.fill()}},(x,W,H)=>{const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#1a0033');g.addColorStop(.5,'#6a11cb');g.addColorStop(1,'#2575fc');x.fillStyle=g;x.fillRect(0,0,W,H);x.fillStyle='#fff';for(let i=0;i<60;i++)x.fillRect(Math.random()*W,Math.random()*H,2,2)},(x,W,H)=>{for(let i=0;i<W;i+=32)for(let j=0;j<H;j+=32){x.fillStyle=(i+j)/32%2?'rgba(0,0,0,.35)':'rgba(255,255,255,.35)';x.fillRect(i,j,32,32)}}];
+function fkCopy(){const c=P.fkc,x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);x.drawImage(P.fc,0,0,c.width,c.height);P.fkT.needsUpdate=true}
+function pxDraw(){drawF()}
+function penOut(){const S=P.S;P.g.remove(P.cap);const pm=new R.Mesh(new R.CylinderGeometry(.035,.03,.6,10),M('#222',{metalness:.6}));pm.position.set(-.45,-S.h/2-.3,0);pm.userData.kind='pen';P.g.add(pm);P.pm=pm}
+function spray(h,k){const f=k=='screen',b=k=='cdecal';puff(h.point,8,SPC[spc][1],1.2,.5,.05,0);snd(1500,.25,'sawtooth',.04,-200);if(!(f||b)||!h.uv)return;const c=f?P.fc:P.bc,x=h.uv.x*c.width,y=(1-h.uv.y)*c.height,d=[];for(let i=0;i<70;i++){const g=rnd(0,6.28),q=34*Math.pow(Math.random(),.6);d.push([Math.cos(g)*q,Math.sin(g)*q,rnd(1.5,5)])}(f?P.fm:P.bm).push({t:'s',x,y,r:30,col:SPC[spc][0],d});f?drawF():drawB()}
+function newCase(){if(P.cover){toast('Önce arka kapağı sök');return}const S=P.S,{w,h,d,r}=S,cv=new R.Group(),i=Math.random()*PT.length|0,col=ccl<CC.length?new R.Color(CC[ccl]):new R.Color().setHSL(Math.random(),.6,.5);
+cv.position.z=-d/2+BT/2;cv.userData.kind='cover';cv.add(slab(w,h,r,BT,M('#'+col.getHexString(),{metalness:.25,roughness:.4})));
+P.bc=cv2(w,h);P.bt2=new R.CanvasTexture(P.bc);P.bm=[];P.pt=ccl<CC.length?null:(x,W,H)=>{x.save();rp(x,0,0,W,H,r*W/w*.9);x.clip();PT[i](x,W,H);x.restore()};
+const dc=new R.Mesh(new R.PlaneGeometry(w,h),new R.MeshBasicMaterial({map:P.bt2,transparent:true}));dc.rotation.y=Math.PI;dc.position.z=-BT/2-.002;dc.userData.kind='cdecal';cv.add(dc);
+if(S.pl){const p=slab(S.pl[2],S.pl[3],S.pl[4]||.12,.05,M(S.pc||'#1b1b1f',{metalness:.5,roughness:.3}));p.position.set(S.pl[0],S.pl[1],-BT/2-.005);cv.add(p)}
+if(S.bar){const br=new R.Mesh(new R.BoxGeometry(w+.001,S.bar[1],.06),M('#111',{metalness:.6}));br.position.set(0,S.bar[0],-BT/2-.01);cv.add(br)}
+for(const c of S.cam){const l=new R.Mesh(new R.CylinderGeometry(c[2],c[2],.07,20),M(c[2]>.3?'#333':'#111',{metalness:.9,roughness:.2}));l.rotation.x=Math.PI/2;l.position.set(c[0],c[1],-BT/2-.01);l.userData.kind='lens';cv.add(l)}
+P.g.add(cv);P.cv=cv;P.cover=1;P.lensGone=0;drawB();snd(500,.15,'triangle');toast('Yeni arka kapak takıldı 🔄')}
+function tintDraw(x,W,H){const t=P.tint||0;if(t<=0)return;x.fillStyle='rgba(215,222,70,'+(.42*t)+')';x.fillRect(0,0,W,H);for(let i=0;i<16;i++){x.fillStyle='rgba(150,130,30,'+(.14*t)+')';x.fillRect(0,(i*37.3+(P.tm||0)*6)%H,W,1+i%3*2)}}
+function samSig(uv){const W=P.fc.width,H=P.fc.height,y=(1-uv.y)*H;P.sigN=(P.sigN||0)+1;P.fz.push({t:'ink',x:W,y,dx:-1,k:.1,max:rnd(.55,.8),b:Array.from({length:18},()=>({u:Math.random(),v:rnd(),r:rnd(30,60)}))});P.dirty=1;P.fz.push({t:'band',y:H*rnd(.38,.52),h:rnd(8,14),ph:-1});P.tint=Math.min(1,(P.tint||0)+.7);P.fz.push({t:'v',x:rnd(.35,.8)*W,w:rnd(2,4),c:'#18e32a',ph:rnd(0,6)});P.fz.push({t:'v',x:rnd(.1,.4)*W,w:rnd(1.5,3),c:'#18e32a',ph:rnd(0,6)});toast('Sağ kenar sızdırdı 🖤 Ekran sarardı');drawF()}
+function n7boom(){if(P.boom)return;toast('Note 7 patladı 🔥💥');boom(P.g.position.clone())}
+function plug(){if(P.boom)return;if(P.portWet){P.warn=3;toast('⚠ Şarj girişinde nem algılandı!');drawF();return}P.chg=1;P.pct=P.pct||40;P.spam=0;P.es=0;const pl=new R.Group(),c1=new R.Mesh(new R.BoxGeometry(.2,.3,.08),M('#f0f0f0',{metalness:.1})),cb=new R.Mesh(new R.CylinderGeometry(.025,.025,2,6),M('#f0f0f0',{metalness:.1}));c1.position.y=-.15;cb.position.y=-1.3;pl.add(c1,cb);pl.position.set(0,-P.S.h/2,0);pl.userData.kind='plug';P.g.add(pl);P.plug=pl;snd(700,.1,'triangle');toast('Şarj aleti takıldı 🔌');drawF()}
+function unplug(){P.chg=0;if(P.plug){P.g.remove(P.plug);P.plug=null}toast('Şarj aleti çıkarıldı');drawF()}
+function crackX(f,uv,a){const c=f?P.fc:P.bc,W=c.width,H=c.height,x0=uv.x*W,y0=(1-uv.y)*H,s=[[],[],[]],v=Math.random(),q=Math.min(2,.6+a/18);
+if(v<.25){let x=0,y=y0+rnd(-40,40);const g=rnd(-.5,.5);while(x<W){const nx=x+rnd(12,30),ny=y+rnd(-25,25)+g*20;s[0].push([x,y,nx,ny]);if(Math.random()<.25)grow(s,nx,ny,rnd(-1.6,1.6),rnd(20,60),1);x=nx;y=ny}}
+else if(v<.5){for(let i=0;i<7;i++)grow(s,x0,y0,i*.9+rnd(-.3,.3),rnd(40,120)*q,0)}
+else if(v<.75){const g=rnd(0,3.14);for(let i=-2;i<=2;i++){const ox=Math.cos(g+1.57)*i*26,oy=Math.sin(g+1.57)*i*26;grow(s,x0+ox,y0+oy,g+rnd(-.1,.1),rnd(.6,1)*Math.max(W,H)*.9,0)}for(let i=0;i<6;i++)grow(s,x0+rnd(-50,50),y0+rnd(-50,50),g+1.57+rnd(-.4,.4),rnd(20,45),2)}
+else{for(const R2 of[20,38,60,88,120])for(let j=0;j<16;j++){if(Math.random()<.3)continue;const g1=j*.3927+rnd(-.1,.1),g2=(j+1)*.3927;s[1].push([x0+Math.cos(g1)*R2*rnd(.9,1.1),y0+Math.sin(g1)*R2*rnd(.9,1.1),x0+Math.cos(g2)*R2,y0+Math.sin(g2)*R2])}for(let i=0;i<9;i++)grow(s,x0,y0,i*.7+rnd(-.2,.2),rnd(60,150)*q,0)}
+const L=f?P.fm:P.bm;[1.8,1.1,.7].forEach((w,i)=>L.push({t:'c',s:s[i],w,g:.05}));L.push({t:'i',x:x0,y:y0,r:6+a/2});P.cg=1;f?drawF():drawB();if(f)fx2(uv,a)}
+const CC=['#e63946','#2a9d8f','#264653','#f4a261','#9b5de5','#ffffff','#111111','#ffd166'];let ccl=8;
+function mbCopy(){const s0=mbT().image,c=document.createElement('canvas');c.width=s0.width;c.height=s0.height;c.getContext('2d').drawImage(s0,0,0);P.mbc=c;return P.mbtex=new R.CanvasTexture(c)}
+function warp(){const t=Math.min(3,P.board||0)*.018;if(!P.wsign)P.wsign=Math.random()<.5?-1:1;for(const m of[P.scm,P.fk])if(m)m.rotation.z=t*P.wsign;if((P.board||0)>=1)P.nonet=1}
+function boardBreak(h){if(!P.mbc||!h.uv)return;const c=P.mbc,x=c.getContext('2d'),X=h.uv.x*c.width,Y=(1-h.uv.y)*c.height,n=8;x.fillStyle='#050505';x.beginPath();for(let i=0;i<n;i++){const g=i*6.28/n,q=rnd(6,16);x[i?'lineTo':'moveTo'](X+Math.cos(g)*q,Y+Math.sin(g)*q)}x.closePath();x.fill();x.strokeStyle='#e8e8e8';x.lineWidth=1.2;x.beginPath();for(let i=0;i<5;i++){let a=rnd(0,6.28),px=X,py=Y;x.moveTo(px,py);for(let j=0;j<3;j++){px+=Math.cos(a)*rnd(8,20);py+=Math.sin(a)*rnd(8,20);x.lineTo(px,py);a+=rnd(-.5,.5)}}x.stroke();P.mbtex.needsUpdate=true;P.board=(P.board||0)+1;warp();snd(300,.1,'square',.25,-150);puff(h.point,8,0xcccccc,2,.5,.04,1);toast('Anakart çatladı 😬 Yamuk çalışabilir, internet gidebilir');drawF()}
+function partBreak(o,h){const n=o.userData.name;if(o.userData.cr){hurt(6,h);return}o.userData.cr=1;o.scale.set(.6,.7,1);o.rotation.z=rnd(-.6,.6);o.material=M('#2a1a12',{metalness:0});P.board=(P.board||0)+1;warp();snd(500,.1,'square',.2,-300);puff(h.point,8,0xcccccc,2,.5,.04,1);
+if(n=='RAM')P.ramBad=1;if(n=='SoC')P.socBad=1;if(n=='Modem')P.nonet=1;if(n=='Kamera')P.camGone=1;if(n=='USB')P.portBad=1;toast(n+' çatladı… yine de çalışıyor mu bakalım 🤞');drawF()}
+function camScene(x,W,H){x.save();x.beginPath();x.rect(0,0,W,H*.72);x.clip();const bl='filter' in x;if(P.camGone&&bl)x.filter='blur(9px)';const g=x.createLinearGradient(0,0,0,H*.72);g.addColorStop(0,'#7ec8ff');g.addColorStop(1,'#d9f2ff');x.fillStyle=g;x.fillRect(-20,-20,W+40,H);x.fillStyle='#ffe14a';x.beginPath();x.arc(W*.8,H*.12,24,0,7);x.fill();x.fillStyle='#4caf50';x.beginPath();x.moveTo(-20,H*.6);x.quadraticCurveTo(W*.4,H*.35,W+20,H*.62);x.lineTo(W+20,H);x.lineTo(-20,H);x.fill();x.fillStyle='#8d6e63';x.fillRect(W*.2,H*.45,40,50);x.fillStyle='#c0392b';x.fillRect(W*.15,H*.4,52,16);if(bl)x.filter='none';if(P.camGone&&!bl){x.fillStyle='rgba(255,255,255,.55)';x.fillRect(0,0,W,H)}x.restore()}
+function glue(h,k){const f=k=='screen',b=k=='cdecal';if(!(f||b)||!h.uv){toast('Çatlağa sür 🧴');return}const c=f?P.fc:P.bc,x=h.uv.x*c.width,y=(1-h.uv.y)*c.height,L=f?P.fm:P.bm;let n=0;for(const m of L)if(m.t=='c'){const ks=m.s.filter(q=>Math.hypot(q[0]-x,q[1]-y)>55||Math.random()<.25);n+=m.s.length-ks.length;m.s=ks}L.push({t:'g',x,y,r:26});if(f)P.hp=Math.min(P.S.hp,P.hp+n*.15);snd(400,.2,'sine',.1);toast(n?'Çatlak yapıştırıldı 🧴':'Yapıştırıcı sürüldü');f?drawF():drawB();ui()}
+function wipe(h,k){const f=k=='screen',b=k=='cdecal';if(!(f||b)||!h.uv){toast('Bezle ekranı sil 🧽');return}const c=f?P.fc:P.bc,x=h.uv.x*c.width,y=(1-h.uv.y)*c.height,keep=m=>!(['g','w','b','s'].includes(m.t)&&Math.hypot(m.x-x,m.y-y)<m.r+50);if(f){P.fm=P.fm.filter(keep);P.wet=Math.max(0,(P.wet||0)-3);P.dirty=0;for(const z of P.fz)if(z.t=='ink'){z.k=Math.max(.05,z.k-.12);z.max*=.9}drawF()}else{P.bm=P.bm.filter(keep);drawB()}snd(250,.15,'sine',.05);toast('Silindi 🧽')}
+function pour(h,k){const p=h.point.clone();puff(p.clone().add(new V(0,1.3,0)),18,0x4fc3f7,.5,1.2,.05,-3);puff(p,10,0x4fc3f7,1.5,.7,.04,-1);snd(500,.5,'sine',.06,-300);
+if(h.uv&&k=='screen'){const c=P.fc;for(let i=0;i<8;i++)P.fm.push({t:'w',x:h.uv.x*c.width+rnd(-40,40),y:(1-h.uv.y)*c.height+rnd(-30,60),r:rnd(5,16)});drawF()}
+if(k=='port'||(h.uv&&h.uv.y<.07)){P.portWet=1;toast('Şarj girişine su kaçtı 💧')}P.wet=(P.wet||0)+4+(P.cover?0:6);toast(P.cover?'Su döküldü 💧 Dokunmatik bozulabilir':'Su anakarta girdi! ⚡');P.hp-=P.cover?2:8;ui()}
+function pxDrawOld(){const c=P.fkc,x=c.getContext('2d'),W=c.width,H=c.height,gy=H*.6|0;x.fillStyle='#6ec6ff';x.fillRect(0,0,W,H);x.fillStyle='#ffe14a';x.fillRect(W-8,3,4,4);for(let i=0;i<W;i++)for(let j=gy;j<H;j++){x.fillStyle=j==gy?'#4caf50':(j<gy+4?'#8d6e63':(Math.random()<.2?'#555':'#777'));x.fillRect(i,j,1,1)}x.fillStyle='#6d4c41';x.fillRect(6,gy-8,2,8);x.fillStyle='#2e7d32';x.fillRect(3,gy-14,8,6);x.fillStyle='#3949ab';x.fillRect(20,gy-6,3,6);x.fillStyle='#f5cba7';x.fillRect(20,gy-9,3,3);for(let i=0;i<14;i++){x.fillStyle=['#fff','#f0f','#0ff'][i%3];x.fillRect(Math.random()*W|0,Math.random()*H|0,1,1)}P.fkT.needsUpdate=true}
+function addFake(){const S=P.S,c=document.createElement('canvas');c.width=40;c.height=Math.round(40*(S.h-.05)/(S.w-.05));P.fkc=c;const t=new R.CanvasTexture(c);t.magFilter=R.NearestFilter;t.minFilter=R.NearestFilter;const m=new R.Mesh(new R.PlaneGeometry(S.w-.05,S.h-.05),new R.MeshBasicMaterial({map:t}));m.position.z=S.d/2+.002;m.userData.kind='screen';P.g.add(m);P.fk=m;P.fkT=t;P.sc=1;P.scr=0;drawF()}
+function fbF(){return P.fb||(P.fb={y:200,v:0,p:[],s:0,go:0,t:1})}
+function fbStep(dt){const F=fbF(),H=P.fc.height;if(!F.go){F.v+=800*dt;F.y+=F.v*dt;F.t+=dt;if(F.t>1.5){F.t=0;F.p.push({x:270,g:rnd(120,H-120),c:0})}for(const p of F.p){p.x-=85*dt;if(!p.c&&p.x<10){p.c=1;F.s++}}if(F.p.length&&F.p[0].x<-50)F.p.shift();if(F.y>H-30||F.y<0)F.go=1;for(const p of F.p)if(p.x<62&&p.x+42>38&&Math.abs(F.y-p.g)>46)F.go=1}P.fq=(P.fq||0)+dt;if(P.fq>.035){P.fq=0;drawF()}}
+function bkF(){if(P.bk)return P.bk;const g=Array.from({length:12},()=>Array(8).fill(0));for(let c=0;c<8;c++){g[7][c]=1;g[8][c]=2;g[9][c]=2;g[10][c]=3;g[11][c]=3}for(let r=4;r<7;r++)g[r][2]=4;for(let r=2;r<4;r++)for(let c=1;c<4;c++)g[r][c]=5;return P.bk=g}
+function fx2(uv,a){if(a<9)return;const W=P.fc.width,H=P.fc.height,x=uv.x*W,y=(1-uv.y)*H,d=1-P.hp/P.S.hp,r=Math.random(),sd=uv.x<.22?1:uv.x>.78?-1:0,pw=Math.min(1,a/16);
+const ink=dx=>{if(!P.S.sig&&Math.random()>.07)return;P.fz.push({t:'ink',x,y,dx,k:.1,max:rnd(.3,.6),b:Array.from({length:18},()=>({u:Math.random(),v:rnd(),r:rnd(22,50)}))});P.dirty=1;toast('Ekran sızdırıyor 🖤')};
+if(sd&&r<.35*pw)ink(sd);else if(uv.y>.82&&r<.06)ink(0);else if(uv.y>.85&&r<.12){P.fz.push({t:'dead',x:0,y:0,w:W,h:y+rnd(10,50),c:'#000'});toast('Ekranın üstü gitti')}
+if(Math.random()<.12+d*.8){const n=1+(Math.random()<.4);for(let i=0;i<n;i++)P.fz.push(Math.random()<.75?{t:'v',x:rnd(5,W-5),w:rnd(1,3.5),c:['#18e32a','#ff2bd6','#18c8ff','#fff','#ff3b30'][rnd(0,5)|0]}:{t:'h',y:rnd(5,H-5),w:rnd(1,4),c:['#18c8ff','#fff','#ffd400'][rnd(0,3)|0]})}
+drawF()}
+function hurt(a,h,f){f=f||1;a=(+a||0)*f;if(P.S.old)a*=.3;P.hp-=a*.7;kick(a);if(a>=10&&Math.random()<.35)P.flk={c:Math.random()<.7?'#000':'#fff',s:Math.random()*100,t:rnd(.5,1.2)};if(P.hp<P.S.hp*.4&&a>=10&&h&&h.uv&&h.object.userData.kind=='screen'&&Math.random()<.5)midChip(h.uv,a*2);if(P.S.sig&&h&&h.uv&&h.object.userData.kind=='screen'&&h.uv.x>.8&&(P.sigN||0)<2&&Math.random()<(P.S.n.includes('Note')?.8:.45))samSig(h.uv);if(P.S.sig&&a>=6&&Math.random()<.4)P.fz.push({t:'v',x:rnd(8,P.fc.width-8),w:rnd(1.5,4),c:Math.random()<.8?'#18e32a':'#ff2bd6',ph:rnd(0,6)});if(P.S.n7&&a>=10&&Math.random()<.3)n7boom();const k=h&&h.object.userData.kind;if(h&&h.uv&&(k=='screen'||k=='cdecal'))addCrack(k=='screen',h.uv,a);else drawF();
+snd(180,.12,'square',.2,-100);if(a>=10)snd(1000,.1,'sawtooth',.1,-600);
+if(P.hp<=0&&!P.dead){P.dead=1;toast('💀 Telefon öldü')}
+ui()}
+function boom(p){P.boom=1;snd(120,1,'sawtooth',.5,-100);flash=10;bl.position.copy(p);cs=.5;puff(p,50,0xff7a1a,7,.8,.12,0);puff(p,30,0xffe14a,9,.5,.07,0);puff(p,20,0x444444,3,1.4,.18,1);
+for(const c of[...P.g.children]){const v=c.getWorldPosition(new V()).sub(p);if(v.length()<.01)v.set(rnd(),rnd(),rnd());v.normalize().multiplyScalar(rnd(4,9));v.y+=4;fling(c,v)}toast('💥 PATLADI! (↺ ile yenile)')}
+function bat(b,T,p){if(T=='hand'||T=='driver'){P.bat=null;P.nobat=1;drawF();fling(b,new V(rnd(-1,1),3,5));snd(500,.15,'triangle');toast(b.userData.fake?'Çakma pil çıktı':'Pil söküldü! 🔋 Çakma pil tak');return}
+if(T=='fake'){toast('Önce bunu çıkar');return}
+const u=b.userData;u.heat+=({hammer:2,stick:2,iron:3,drill:2,fire:1})[T]||0;const lim=u.fake?3:7,z=1+u.heat*.04;b.scale.set(z,z,1+u.heat*.3);puff(p,6,0x999999,1,.8,.09,1.5);snd(300,.1,'sawtooth',.1);
+if(u.heat>=lim)boom(p);else toast(u.heat>lim/2?'Pil şişiyor… 💨':'Pil ısınıyor…')}
+function nail(h){const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);n.transformDirection(new R.Matrix4().copy(P.g.matrixWorld).invert());const lp=P.g.worldToLocal(h.point.clone()),g=new R.Group(),m=M('#aaa',{metalness:.9});g.userData={kind:'nail',n,s:0};
+const a=new R.Mesh(new R.CylinderGeometry(.025,.025,.5,8),m);a.position.y=.25;const b=new R.Mesh(new R.CylinderGeometry(.07,.07,.03,10),m);b.position.y=.5;g.add(a,b);g.quaternion.setFromUnitVectors(new V(0,1,0),n);g.position.copy(lp);P.g.add(g);snd(800,.05,'triangle')}
+function use(h,o,k,T,f){f=f||1;if(P.boom)return;
+if(k=='plug'){if(['hammer','stick','iron','rock','drill'].includes(T)){P.portBad=1;snd(300,.1,'square',.2,-100);toast('Şarj kablosu ve girişi bozuldu 🔌');hurt(3)}else unplug();return}
+if(k=='btn'){const n=o.userData.name,hard=['hammer','stick','iron','rock','drill'].includes(T);
+if(hard){if(Math.random()<.5){fling(o,new V(rnd(1,3),2,3));o.userData.broken=1;toast(n+' tuşu koptu 💥')}else{o.userData.jam=1;toast(n+' tuşu sıkıştı')}hurt(4);return}
+if(o.userData.broken||o.userData.jam){toast(n+' tuşu çalışmıyor');return}
+if(n=='power'){P.off=!P.off;drawF();toast(P.off?'Ekran kapandı':'Ekran açıldı')}else{P.vol=Math.max(0,Math.min(15,(P.vol===undefined?7:P.vol)+(n=='vol+'?1:-1)));P.volT=1.5;drawF();snd(400+P.vol*30,.05,'triangle',.1)}return}
+if(k=='port'){const hard=['hammer','stick','iron','rock','drill'].includes(T)||(T=='pen'&&P.hasPen);
+if(T=='charger'){if(P.chg){P.spam=(P.spam||0)+1;if(P.portBad&&P.spam>=15){P.portBad=0;P.spam=0;toast('Şarj sonunda tuttu 🔋')}else if(!P.portBad)unplug();else toast('Şarj oluyor… hata… şarj oluyor…')}else plug();return}
+if(T=='water'){pour(h,k);return}
+if(hard){P.portBad=1;snd(300,.1,'square',.2,-100);toast('Şarj girişi bozuldu 🔌');hurt(3);return}
+if(T=='cloth'){P.portWet=0;toast('Şarj girişi kurulandı');return}
+if(P.chg&&['finger','hand'].includes(T)){unplug();return}
+toast('Şarj girişi: 🔌 Şarj aleti ile tak');return}
+if(T=='charger'){toast('Şarj aletini telefonun altındaki girişe tak 🔌');return}
+if(k=='frame'){const hard=['hammer','stick','iron','rock','drill'].includes(T);
+if(hard){P.fd=(P.fd||0)+1;o.rotation.z+=rnd(-.03,.03);o.rotation.x+=rnd(-.03,.03);hurt(4,h);puff(h.point,6,0xcccccc,2,.4,.04,1);snd(250,.1,'square',.2,-100);if(P.fd>=5){fling(o,new V(rnd(-2,2),3,4));toast('Yan çerçeve koptu! İçine bak 👀')}else toast('Çerçeve eziliyor '+P.fd+'/5');return}
+if(!P.cover&&(T=='hand'||T=='driver')){fling(o,new V(rnd(-2,2),3,4));toast('Çerçeve söküldü, her şey ortada 👀');return}
+toast('Çerçeve: kapağı söküp elle çek ya da sert vur');return}
+if(k=='board'&&['hammer','stick','iron','rock','drill','pen'].includes(T)&&(T!='pen'||P.hasPen)){boardBreak(h);return}
+if(k=='part'){const n=o.userData.name;if(T=='hand'||T=='driver'){fling(o,new V(rnd(-2,2),3,5));if(n=='RAM')P.noram=1;if(n=='SoC'){P.nosoc=1;drawF()}if(n=='Modem')P.nonet=1;if(n=='Kamera'){P.camGone=1;drawF()}if(n=='USB')P.portBad=1;snd(600,.1,'triangle');toast(n+' söküldü 🔧'+(n=='RAM'?' Uygulamalar açılmaz':''))}else if(['hammer','stick','iron','rock'].includes(T)){partBreak(o,h)}else toast(n+': el ya da tornavida ile sök');return}
+if(k=='pencap'){penOut();snd(600,.1,'triangle');toast('S Pen çıktı! Parmakla çek ya da elinle kır ✏️');return}
+if(k=='pen'){if(['finger','driver','pen'].includes(T)){P.g.remove(o);P.hasPen=1;toast('Kalem sende ✏️ Artık S Pen ile vurabilirsin')}else if(['hand','hammer','stick','iron','rock'].includes(T)){P.penBroken=1;P.g.remove(o);const a=new R.Mesh(new R.CylinderGeometry(.035,.03,.3,10),M('#222')),b2=a.clone();a.position.copy(o.position);b2.position.copy(o.position);P.g.add(a,b2);fling(a,new V(-2,2,3));fling(b2,new V(2,3,2));snd(900,.1,'square',.3,-700);toast('Kalem kırıldı 💥')}return}
+if(T=='pen'){if(!P.S.pen){toast('Bu telefonda S Pen yok ✏️');return}if(!P.hasPen){toast(P.penBroken?'Kalem kırıldı':'Önce kalemi telefonun altından çek');return}P.penTap=1;tap(h,k);P.penTap=0;if(k!='screen')hurt(3,h);else if(Math.random()<.3)hurt(2,h);return}
+if(T=='spray'){spray(h,k);return}if(T=='case'){newCase();return}
+if(T=='finger'){tap(h,k);return}
+if(T=='glue'){glue(h,k);return}if(T=='cloth'){wipe(h,k);return}if(T=='water'){pour(h,k);return}if(T=='saw'){toast('Testere: basılı tut, sürükle, bırak ✂️');return}
+if(T=='screen'){if(!P.sc&&!P.fk&&k=='chassis'){addFake();toast('Çakma ekran takıldı 📟')}else toast(P.fk?'Zaten takılı':'Önce ekranı sök (tornavida)');return}
+if(k=='lens'){if(['hammer','stick','iron','rock','drill','driver'].includes(T)){P.lensGone=1;o.material=M('#444',{metalness:0,roughness:.9});drawF();toast('Kamera merceği kırıldı 📷')}hurt(6,h);return}if(0){if(['hammer','stick','iron','drill','driver'].includes(T)||Math.random()<.3){fling(o,new V(rnd(-2,2),3,5));P.lensGone=1;drawF();toast('Kamera çıktı 📷');hurt(4)}else hurt(6,h);return}
+if(k=='screen'&&(T=='driver'||(T=='hand'&&P.hp<P.S.hp*.5))){P.scr++;snd(1100,.1,'triangle');if(P.scr>=3){P.sc=0;fling(P.fk||P.scm,new V(rnd(-1,1),3,5));P.fk=0;toast('Ekran sökülüp çıktı 🛠️')}else toast('Ekran kenarı açılıyor '+P.scr+'/3');return}
+if(k=='screw'){if(T=='driver'||T=='drill'||T=='hand'){P.screws.splice(P.screws.indexOf(o),1);P.left--;fling(o,new V(rnd(-2,2),3,4));snd(1200,.1,'triangle');toast(P.left?P.left+' vida kaldı':'Vidalar bitti, kapağı sök!')}else toast('Vida sıkı — tornavida lazım');return}
+if(k=='nail'){if(['hammer','iron','stick'].includes(T)){const n=o.userData;if(n.s<.4){n.s+=.14;o.position.addScaledVector(n.n,-.14);snd(700,.06,'square',.2,-300);kick(6)}if(n.s>=.4&&!n.d){n.d=1;crackLoc(o.position,n.n);hurt(10)}}else toast('Çiviyi çekiçle çak');return}
+if(k=='battery'){bat(o,T,h.point);return}
+if(T=='nail'){nail(h);return}
+if(T=='fake'){if(!P.cover&&!P.bat&&(k=='chassis'||k=='board')){putBat(1);snd(500,.15,'triangle');toast('Çakma batarya takıldı! Isıt, deldir ya da vur 😈')}else toast(P.cover?'Önce kapağı sök':'Önce pili çıkar');return}
+if(k=='cover'||k=='cdecal'){if(!P.left&&P.cover&&T!='fire'&&T!='drill'){P.cover=0;const n=new V(0,0,-1).applyQuaternion(P.g.quaternion).multiplyScalar(4);n.y+=2.5;fling(P.cv,n);snd(300,.2,'square',.2,-200);toast('Kapak söküldü! Pil gözüküyor');return}if(P.left&&T=='hand')toast('Vidalar sıkı! Tornavida kullan')}
+if(T=='fire'){P.fh=(P.fh||0)+1;if(P.fh>=7&&!P.burn){P.burn=6;toast('Telefon alev aldı! 🔥')}mark(h,'b',26);puff(h.point,8,0xff8a1a,1.5,.5,.07,2);hurt(2,h)}
+else if(T=='drill'){drillHole(h,k);mark(h,'h',9);puff(h.point,10,0xffd54a,4,.4,.04,0);snd(90,.5,'sawtooth',.15,40);hurt(12,h)}
+else hurt({hand:8,hammer:18,stick:24,iron:45,driver:3,rock:22}[T],h,f)}
+function mkTool(T){const g=new R.Group(),add=(ge,m,x=0,y=0,z=0)=>{const q=new R.Mesh(ge,m);q.position.set(x,y,z);g.add(q);return q},cy=(a,b,l)=>new R.CylinderGeometry(a,b,l,14),sk=M('#e8b48e',{metalness:0});
+if(T=='finger'){add(new R.SphereGeometry(.12,12,10),sk,0,.12,0);add(cy(.1,.12,1.2),sk,0,.8,0)}else if(T=='hand'){add(new R.SphereGeometry(.28,16,12),sk,0,.28,0);add(cy(.16,.2,1.2),sk,0,1,0)}
+else if(T=='hammer'){add(new R.BoxGeometry(.7,.35,.4),M('#777',{metalness:.8}),0,.18,0);add(cy(.06,.07,1.6),M('#8a5a2b',{metalness:0}),0,1,0)}
+else if(T=='driver'){add(cy(.035,.035,.8),M('#bbb',{metalness:.9}),0,.4,0);add(cy(.12,.12,.7),M('#e63946',{metalness:0}),0,1.15,0)}
+else if(T=='fire'){add(new R.BoxGeometry(.3,.7,.15),M('#f4c20d'),0,.55,0);const f=add(new R.ConeGeometry(.1,.3,8),new R.MeshBasicMaterial({color:0xff9a1a}),0,.15,0);f.rotation.x=Math.PI}
+else if(T=='stick')add(cy(.08,.08,3),M('#b0b8c4',{metalness:.9,roughness:.25}),0,1.5,0);
+else if(T=='iron')add(new R.BoxGeometry(.45,2.2,.45),M('#3b3f47',{metalness:.9}),0,1.1,0);
+else if(T=='drill'){g.bit=add(cy(.02,.07,.8),M('#ccc',{metalness:.9}),0,.4,0);add(new R.BoxGeometry(.5,.9,.4),M('#f2b01e'),0,1.2,0);add(new R.BoxGeometry(.2,.7,.25),M('#222'),.05,1.9,0)}
+else if(T=='saw'){add(new R.BoxGeometry(1.4,.25,.02),M('#c8ccd2',{metalness:.9}),0,.2,0);add(new R.BoxGeometry(.3,.35,.1),M('#c0392b'),.85,.4,0)}else if(T=='rock')add(new R.DodecahedronGeometry(.4),M('#777',{metalness:0,roughness:1}),0,.35,0);else if(T=='glue'){add(cy(.1,.1,.6),M('#fff'),0,.5,0);add(cy(.04,.1,.2),M('#f7d117'),0,.1,0)}else if(T=='cloth')add(new R.BoxGeometry(.7,.1,.7),M('#e8e0c8',{metalness:0}),0,.05,0);else if(T=='water')add(cy(.2,.25,.7),M('#4fc3f7',{metalness:0,transparent:true,opacity:.7}),0,.7,0);else if(T=='screen')add(new R.BoxGeometry(.5,.9,.05),M('#111'),0,.5,0);
+else if(T=='charger')add(new R.BoxGeometry(.25,.4,.1),M('#f0f0f0'),0,.2,0);else if(T=='pen')add(cy(.02,.02,1.1),M('#222'),0,.55,0);else if(T=='spray'){add(cy(.14,.14,.7),M(SPC[spc][0]),0,.6,0);add(cy(.05,.05,.12),M('#ddd'),0,1,0)}else if(T=='case')add(new R.BoxGeometry(.6,1.0,.06),M('#8e44ad'),0,.5,0);
+else if(T=='nail'){add(cy(.025,.025,.5),M('#aaa',{metalness:.9}),0,.25,0);add(cy(.07,.07,.03),M('#aaa',{metalness:.9}),0,.5,0)}
+else add(new R.BoxGeometry(.5,.9,.1),M('#7bd13a'),0,.5,0);
+return g}
+function act(h,f,g0){f=f||1;if(P.boom||P.thr){if(g0)scene.remove(g0);return}let o=h.object;while(o&&!o.userData.kind)o=o.parent;if(!o){if(g0)scene.remove(g0);return}const k=o.userData.kind,T=tool,pt=h.point.clone(),g=g0||mkTool(T),d=cam.position.clone().sub(pt).normalize();d.y+=.5;d.x+=rnd(-.3,.3);d.normalize();g.quaternion.setFromUnitVectors(new V(0,1,0),d);if(!g0)scene.add(g);tls.push({g,pt,d,t:0,hold:T=='drill'||T=='fire'?.5:.1,fn:()=>use(h,o,k,T,f)})}
+const rc=new R.Raycaster();let dn=null;const cvs=ren.domElement;
+let aim=null,rotMode=0;const ringEl=$('ring'),off=e=>e.pointerType=='touch'?60:0;
+function pick(e,o){rc.setFromCamera(new R.Vector2(e.clientX/innerWidth*2-1,-((e.clientY-(o===0?0:off(e)))/innerHeight)*2+1),cam);return rc.intersectObject(P.g,true)[0]}
+function ring(e){ringEl.style.display='block';ringEl.style.left=e.clientX+'px';ringEl.style.top=(e.clientY-off(e))+'px'}
+cvs.addEventListener('pointerdown',e=>{dn={x:e.clientX,y:e.clientY,m:0};cvs.setPointerCapture(e.pointerId);if(rotMode||P.thr||P.boom)return;let h=pick(e);if(!h)h=pick(e,0);if(h){aim={h,h0:h,t:0,g:mkTool(tool)};scene.add(aim.g);dn.a=1;ring(e)}});
+cvs.addEventListener('pointermove',e=>{if(!dn)return;if(dn.a){const h=pick(e);if(h)aim.h=h;ring(e);return}const dx=e.clientX-dn.x,dy=e.clientY-dn.y;if(dn.m||Math.hypot(dx,dy)>8){dn.m=1;ry+=(e.movementX||dx*.1)*.012;rx+=(e.movementY||dy*.1)*.012;dn.x=e.clientX;dn.y=e.clientY}});
+cvs.addEventListener('pointerup',e=>{ringEl.style.display='none';if(aim){const h=pick(e)||aim.h,f=.6+Math.min(1,aim.t/.9),g=aim.g,h0=aim.h0;aim=null;if(tool=='saw'){scene.remove(g);sawCut(h0,h)}else if(dn&&dn.a)act(h,f,g);else scene.remove(g)}dn=null});
+cvs.addEventListener('pointercancel',()=>{if(aim){scene.remove(aim.g);aim=null}ringEl.style.display='none';dn=null});
+function update(dt){
+sl.visible=!!(aim&&tool=='saw'&&aim.h0);if(sl.visible)sl.geometry.setFromPoints([aim.h0.point,aim.h.point]);
+if(aim){aim.t+=dt;const pt=aim.h.point,d=cam.position.clone().sub(pt).normalize();d.y+=.5;d.normalize();aim.g.quaternion.setFromUnitVectors(new V(0,1,0),d);aim.g.position.copy(pt).addScaledVector(d,1.7-Math.min(1,aim.t/.9)*.5);ringEl.style.transform='scale('+(1.7-Math.min(1,aim.t/.9)*1.1)+')'}
+if(P.thr){P.tt+=dt;P.vy-=18*dt;P.px+=P.vx*dt;P.py+=P.vy*dt;P.pz+=P.vz*dt;rx+=P.sp.x*dt;ry+=P.sp.y*dt;P.rz+=P.sp.z*dt;
+if(P.py<-1.3&&P.vy<0){const v=-P.vy;P.py=-1.3;P.vy=v*.45;P.vx*=.7;P.vz*=.7;P.sp.multiplyScalar(.6);if(v>2)impact(v)}
+if(P.pz<-3.4&&P.vz<0){const v=-P.vz;P.pz=-3.4;P.vz=v*.4;P.sp.multiplyScalar(.7);if(v>2)impact(v)}
+if(P.tt>2.8){P.thr=0;P.ret=1.3;P.vx=P.vz=P.vy=0}}
+else{P.vx+=(-30*P.px-6*P.vx)*dt;P.vz+=(-30*P.pz-6*P.vz)*dt;P.vy+=(-30*P.py-6*P.vy)*dt;P.px+=P.vx*dt;P.pz+=P.vz*dt;P.py+=P.vy*dt}
+if(P.ret>0){P.ret-=dt;const wr=a=>Math.atan2(Math.sin(a),Math.cos(a)),k=Math.min(1,5*dt);rx=wr(rx);ry=wr(ry);P.rz=wr(P.rz);rx+=(-.12-rx)*k;ry+=(.5-ry)*k;P.rz*=1-k}
+P.g.position.set(P.px,P.py,P.pz);P.g.rotation.set(rx,ry,P.rz);
+if(P.pcs){P.g.updateMatrixWorld(true);for(const p of P.pcs){const m=(p.g||P.g).matrixWorld;for(let i=0;i<p.pl.length;i++)p.wp[i].copy(p.pl[i]).applyMatrix4(m)}}
+if(!P.boom&&!P.thr&&P.hp<P.S.hp*.6&&P.hp>0){if(P.flk){P.flk.t-=dt;if(P.flk.t<=0){P.flk=0;drawF()}}else if(Math.random()<dt*(.2+3*(1-P.hp/P.S.hp))){P.flk={c:['#000','#fff','#000','tear','#f00','#0f0','#00f','#f0f','tear','#ff0','#0ff'][rnd(0,11)|0],s:Math.random()*100,t:rnd(.1,.5)};drawF()}}
+if(P.cg){P.cg=0;for(const[m,dr]of[[P.fm,drawF],[P.bm,drawB]]){let ch=0;for(const c of m)if(c.t=='c'&&c.g<1){c.g=Math.min(1,c.g+dt*7);ch=1;P.cg=1}if(ch)dr()}}
+P.tm=(P.tm||0)+dt;if(P.fz.some(z=>z.ph>=0)){P.bt=(P.bt||0)+dt;if(P.bt>.09){P.bt=0;drawF()}}
+if(P.fk){P.fkt=(P.fkt||0)+dt;if(P.fkt>.35){P.fkt=0;pxDraw()}}
+if(P.app=='Flappy'&&P.hp>0&&P.sc&&!P.boom&&!P.thr)fbStep(dt);
+if(P.app=='Müzik'&&P.mp&&P.hp>0){P.mq=(P.mq||0)+dt;if(P.mq>.06){P.mq=0;drawF()}}
+if(P.app=='Tube'&&P.yt&&P.hp>0){P.yq=(P.yq||0)+dt;P.ytT=(P.ytT||0)+dt;if(P.yq>.05){P.yq=0;drawF()}}
+if(P.wet>0&&!P.thr&&!P.boom){P.wet-=dt;if(!P.flk&&Math.random()<dt*1.5){P.flk={c:['#f0f','#0ff','#ff0','tear','#fff'][rnd(0,5)|0],s:Math.random()*100,t:rnd(.1,.3)};drawF()}}
+if(P.flk&&P.hp>=P.S.hp*.6){P.flk.t-=dt;if(P.flk.t<=0){P.flk=0;drawF()}}
+if(P.burn>0){P.burn-=dt;if(Math.random()<dt*25)puff(P.g.position.clone().add(new V(rnd(-.6,.6),rnd(-1.2,1),.3)),2,Math.random()<.5?0xff7a1a:0x555555,1,.6,.12,2.5);P.hp-=dt*6;if(Math.random()<dt*3){P.flk={c:'tear',s:Math.random()*100,t:.15};drawF()}ui();if(P.hp<=0&&!P.dead){P.dead=1;toast('💀 Telefon öldü')}}
+if(P.tf&&P.app&&P.hp>0&&Math.random()<dt*.6*P.tf)tap({uv:{x:Math.random(),y:Math.random()}},'screen');
+if(P.volT>0){P.volT-=dt;if(P.volT<=0)drawF()}
+if(P.warn>0){P.warn-=dt;if(P.warn<=0)drawF()}
+if(P.chg&&!P.boom){P.cq=(P.cq||0)+dt;if(P.portBad)P.es=(P.es||0)+dt*2.5;else{if((P.pct||40)<100){P.pct=Math.min(100,(P.pct||40)+dt*7);if(P.pct>=100)toast('Şarj doldu 🔋 %100')}}if(P.cq>.25){P.cq=0;drawF()}if(P.S.n7){P.n7t=(P.n7t||0)+dt;if(P.n7t>6&&!P.n7d){P.n7d=1;n7boom()}}}
+if(P.socBad&&!P.boom&&!P.flk&&Math.random()<dt*.15){P.flk={c:'#000',s:Math.random()*100,t:rnd(.4,1.4)};drawF()}
+P.fh=Math.max(0,(P.fh||0)-dt*.25);
+if(P.dirty){P.dtm=(P.dtm||0)+dt;let g=0;for(const z of P.fz)if(z.t=='ink'&&z.k<1){z.k=Math.min(1,z.k+dt*.15);g=1}if(!g)P.dirty=0;if(P.dtm>.12){P.dtm=0;drawF()}}
+for(const b of deb){b.v.y-=16*dt;b.o.position.addScaledVector(b.v,dt);b.o.rotation.x+=b.s.x*dt;b.o.rotation.y+=b.s.y*dt;b.o.rotation.z+=b.s.z*dt;if(b.o.position.y<-2.8){b.o.position.y=-2.8;b.v.y*=-.35;b.v.x*=.7;b.v.z*=.7;b.s.multiplyScalar(.6)}}
+for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.l-=dt;if(f.l<=0){scene.remove(f.m);fx.splice(i,1);continue}f.m.position.addScaledVector(f.v,dt);f.v.y-=2*dt;f.m.scale.setScalar(Math.max(.01,f.l/f.L)*f.z)}
+for(let i=tls.length-1;i>=0;i--){const o=tls[i];o.t+=dt;const a=.12,r=.15,t=o.t,f=t<a?1-t/a:t<a+o.hold?0:(t-a-o.hold)/r;if(!o.fired&&t>=a){o.fired=1;try{o.fn()}catch(e){console.error(e)}}if(t>a+o.hold+r){scene.remove(o.g);tls.splice(i,1);continue}o.g.position.copy(o.pt).addScaledVector(o.d,Math.min(1,f)*1.6);if(o.g.bit)o.g.bit.rotation.y+=dt*40}
+flash=Math.max(0,flash-dt*14);bl.intensity=flash;cs=Math.max(0,cs-dt);cam.position.x=rnd()*cs*.5;cam.position.y=.3+rnd()*cs*.5}
+let last=performance.now();function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;try{update(dt)}catch(e){console.error(e);if(!window._el||Date.now()-window._el>2500){window._el=Date.now();toast('Hata: '+e.message)}}try{ren.render(scene,cam)}catch(e){console.error(e)}requestAnimationFrame(loop)}
+let curB='';
+function showBrand(b){curB=b;$('md').innerHTML='';for(const k of BR[b]){const bt=document.createElement('button');bt.textContent=SP[k].n;bt.dataset.k=k;bt.onclick=()=>setPhone(k);$('md').appendChild(bt)}document.querySelectorAll('#ph button[data-b]').forEach(x=>x.classList.toggle('on',x.dataset.b==b))}
+for(const b in BR){const bt=document.createElement('button');bt.textContent=b;bt.dataset.b=b;bt.onclick=()=>{showBrand(b);setPhone(BR[b][0])};$('ph').appendChild(bt)}
+const rb=document.createElement('button');rb.textContent='↺ Yenile';rb.onclick=()=>setPhone(cur);$('ph').appendChild(rb);const tb=document.createElement('button');tb.textContent='🤾 At';tb.onclick=()=>toss();$('ph').appendChild(tb);const rm=document.createElement('button');rm.textContent='🔄 Döndür';rm.onclick=()=>{rotMode^=1;rm.classList.toggle('on',!!rotMode)};$('ph').appendChild(rm);
+for(const t of TL){const b=document.createElement('button');b.innerHTML='<b>'+t[1]+'</b>'+t[2];b.onclick=()=>{if(t[0]=='case'&&tool=='case'){ccl=(ccl+1)%(CC.length+1);toast('Kapak rengi: '+(ccl<CC.length?CC[ccl]:'rastgele desenli'))}if(t[0]=='spray'&&tool=='spray'){spc=(spc+1)%SPC.length;toast('Sprey rengi: '+SPC[spc][0])}tool=t[0];document.querySelectorAll('#tl button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};if(t[0]=='hand')b.classList.add('on');$('tl').appendChild(b)}
+setPhone('iphone');setInterval(()=>{if(P&&P.app=='Saat'&&P.hp>0)drawF()},1000);toast('Kaydır: döndür • 👆 Parmak ile uygulamaya gir • basılı tut: nişan al, bırak: vur');requestAnimationFrame(loop);
+</script></body></html>
